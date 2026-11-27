@@ -221,36 +221,135 @@ export function scaleTexture() {
   return _scales
 }
 
-export function aircraftSurfaceTexture() {
-  if (_aircraftSurface) return _aircraftSurface
-  _aircraftSurface = makeCanvas(1024, 512, (ctx, w, h) => {
-    let seed = 0x13579bdf
+// Per-airframe warbird paint sheets, generated procedurally at runtime.
+// AI image generation was unavailable (no credits), so each livery is drawn on
+// canvas: distinct colour scheme, camouflage/stripe motif, panel seams, rivets,
+// access hatches and service wear. City.jsx's panelTexture() is untouched.
+const _liveries = new Map()
+const LIVERY = [
+  { base: '#6d7a5c', alt: '#c9c6a6', accent: '#374b36', camo: true },   // Sparrow Mk I
+  { base: '#b9c4cc', alt: '#e2e8ed', accent: '#2b5fb8', stripes: true }, // Falcon V2
+  { base: '#486746', alt: '#9a8458', accent: '#d6b02c', camo: true },   // Hawker Hurricane
+  { base: '#1e3457', alt: '#a8b8c4', accent: '#e6ecf0', belly: true },   // F4U Corsair
+  { base: '#4a3d7a', alt: '#8c7bb0', accent: '#c4568f', chevrons: true }, // Tempest Mk.II
+]
+
+export function aircraftLiveryTexture(id) {
+  const key = Number.isInteger(id) && id >= 0 && id < LIVERY.length ? id : 0
+  if (_liveries.has(key)) return _liveries.get(key)
+  const paint = LIVERY[key]
+  const tex = makeCanvas(1024, 512, (ctx, w, h) => {
+    let seed = 0x13579bdf + key * 7919
     const random = () => {
       seed = (seed * 1103515245 + 12345) >>> 0
       return seed / 4294967296
     }
-    ctx.fillStyle = '#808080'
+
+    ctx.fillStyle = paint.base
     ctx.fillRect(0, 0, w, h)
-    ctx.strokeStyle = 'rgba(25,30,34,0.36)'
-    ctx.lineWidth = 2
-    for (let x = 32; x < w; x += 128) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
+    if (paint.belly) {
+      ctx.fillStyle = paint.alt
+      ctx.fillRect(0, h * 0.62, w, h * 0.38)
     }
-    for (let y = 32; y < h; y += 96) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
+    // Disrupted camouflage or broad pale panels, depending on the airframe.
+    if (paint.camo) {
+      for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = i % 3 === 0 ? paint.alt : paint.accent
+        ctx.globalAlpha = 0.16 + random() * 0.16
+        ctx.beginPath()
+        const x = random() * w, y = random() * h
+        ctx.moveTo(x, y)
+        for (let k = 0; k < 6; k++) ctx.lineTo(x + (random() - 0.5) * 220, y + (random() - 0.5) * 130)
+        ctx.closePath(); ctx.fill()
+      }
+      ctx.globalAlpha = 1
+    } else {
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = paint.alt
+        ctx.globalAlpha = 0.12 + random() * 0.12
+        ctx.fillRect(random() * w, 0, 90 + random() * 180, h)
+      }
+      ctx.globalAlpha = 1
     }
-    ctx.strokeStyle = 'rgba(235,238,232,0.3)'
-    ctx.lineWidth = 2
-    for (let x = 34; x < w; x += 128) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke()
+    if (paint.stripes || paint.belly) {
+      ctx.fillStyle = paint.accent
+      ctx.globalAlpha = paint.belly ? 0.8 : 0.65
+      for (const x of [w * 0.18, w * 0.72]) ctx.fillRect(x, 0, paint.belly ? 14 : 22, h)
+      ctx.globalAlpha = 1
     }
-    for (let i = 0; i < 1200; i++) {
-      const shade = random() > 0.5 ? 255 : 0
-      ctx.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.08})`
-      ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1)
+    if (paint.chevrons) {
+      ctx.strokeStyle = paint.accent
+      ctx.globalAlpha = 0.6
+      ctx.lineWidth = 10
+      for (let x = 60; x < w; x += 180) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 70, h / 2); ctx.lineTo(x, h); ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+    }
+
+    // Brushed metal / fabric grain, faint enough to keep the livery readable.
+    for (let i = 0; i < 900; i++) {
+      const shade = random() > 0.5 ? 255 : 60
+      ctx.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.05})`
+      ctx.fillRect(random() * w, random() * h, 1 + random() * 4, 1)
+    }
+
+    const cellX = 128, cellY = 96
+    for (let y = 0; y < h; y += cellY) {
+      for (let x = 0; x < w; x += cellX) {
+        // Panel tone overlay instead of opaque grey so the livery shows through.
+        ctx.fillStyle = random() > 0.5
+          ? `rgba(255,255,255,${0.02 + random() * 0.05})`
+          : `rgba(0,0,0,${0.02 + random() * 0.05})`
+        ctx.fillRect(x + 2, y + 2, cellX - 4, cellY - 4)
+        ctx.fillStyle = 'rgba(255,255,255,0.32)'
+        ctx.fillRect(x + 2, y + 2, cellX - 4, 1)
+        ctx.fillRect(x + 2, y + 2, 1, cellY - 4)
+        ctx.fillStyle = 'rgba(20,26,32,0.34)'
+        ctx.fillRect(x + 2, y + cellY - 3, cellX - 4, 1)
+        ctx.fillRect(x + cellX - 3, y + 2, 1, cellY - 4)
+        // Rivet rows baked into the map — no per-rivet draw calls.
+        ctx.fillStyle = 'rgba(30,38,44,0.5)'
+        for (let rx = x + 10; rx < x + cellX - 8; rx += 22) {
+          ctx.beginPath(); ctx.arc(rx, y + 7, 1.1, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.arc(rx, y + cellY - 7, 1.1, 0, Math.PI * 2); ctx.fill()
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.38)'
+        for (let ry = y + 10; ry < y + cellY - 8; ry += 22) {
+          ctx.beginPath(); ctx.arc(x + 7, ry, 0.9, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.arc(x + cellX - 7, ry, 0.9, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+    }
+    // Access hatches and vertical grime streaks.
+    for (let i = 0; i < 8; i++) {
+      const x = 40 + random() * (w - 160), y = 30 + random() * (h - 110)
+      ctx.fillStyle = 'rgba(20,28,34,0.2)'; ctx.fillRect(x, y, 90, 48)
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1
+      ctx.strokeRect(x + 1.5, y + 1.5, 87, 45)
+    }
+    for (let i = 0; i < 16; i++) {
+      ctx.fillStyle = `rgba(28,24,20,${0.04 + random() * 0.08})`
+      ctx.fillRect(random() * w, random() * h * 0.4, 2 + random() * 4, h * (0.25 + random() * 0.45))
     }
   })
-  return _aircraftSurface
+  _liveries.set(key, tex)
+  return tex
+}
+
+// Neutral radial disc for the high-throttle propeller blur; separate from the
+// warm glow sprite so the airframe never picks up an orange cast.
+let _propBlur
+export function propBlurTexture() {
+  if (_propBlur) return _propBlur
+  _propBlur = makeCanvas(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 64)
+    g.addColorStop(0, 'rgba(228,238,244,0.55)')
+    g.addColorStop(0.55, 'rgba(190,208,220,0.28)')
+    g.addColorStop(1, 'rgba(170,190,205,0)')
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
+  })
+  return _propBlur
 }
 
 let _street

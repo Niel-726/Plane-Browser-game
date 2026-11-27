@@ -1,10 +1,13 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAnimations, useGLTF } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { panelTexture, camoTexture, vintageCamoTexture, normalFrom, roughnessFrom } from './textures.js'
-import { upgradeModelMaterials } from './quality.js'
+import { panelTexture, camoTexture, vintageCamoTexture, aircraftLiveryTexture, propBlurTexture, normalFrom, roughnessFrom } from './textures.js'
+import { upgradeModelMaterials, tuneTexture, useQualityTier } from './quality.js'
+import { useGameStore } from '../store.js'
+import { gameRef } from './gameRef.js'
 import ModelAssetBoundary from './ModelAssetBoundary.jsx'
 import biplaneModelUrl from '../../models/stylized_ww1_plane.glb?url'
 import spitfireModelUrl from '../../models/supermarine_spitfire.glb?url'
@@ -111,7 +114,17 @@ function shadeColor(hex, factor) {
   return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
-function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderRef, flapL, flapR, vortexL, vortexR, gunGlowMat, gunGlowRef }) {
+function ProceduralAircraftModel({ aircraft, upgrades, pixelArt, propRef, elevRef, rudderRef, flapL, flapR, vortexL, vortexR, gunGlowMat, gunGlowRef }) {
+  const tier = useQualityTier()
+  const propBlurRef = useRef(null)
+  const reduceMotion = useGameStore((s) => s.reduceMotion)
+  // Throttle lives in gameRef at frame rate — never subscribe to store.throttle
+  // here or the whole airframe would re-render on every mouse-wheel notch.
+  useFrame(() => {
+    if (!propBlurRef.current) return
+    const t = THREE.MathUtils.clamp((gameRef.throttle || 0) - 0.5, 0, 0.5) * 0.8
+    propBlurRef.current.opacity = reduceMotion ? 0 : t
+  })
   const trim = aircraft?.trim || '#c62828'
   const paint = aircraft?.color || BODY
   const body = shadeColor(paint, 0.48)
@@ -191,11 +204,47 @@ function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderR
     geometry.translate(0, 0, -0.0375)
     return geometry
   }, [])
+  // PBR surface maps are cached by key in textures.js, so switching presentation
+  // mode only builds one extra normal/roughness pair and never leaks textures.
+  // Realistic mode uses the aircraft-only riveted skin; pixel mode keeps the
+  // shared panel sheet untouched (City.jsx depends on it).
+  const panel = panelTexture()
+  const skin = pixelArt ? panel : aircraftLiveryTexture(aircraft?.id ?? 0)
+  const surfaceMaps = {
+    normal: normalFrom(skin, pixelArt ? 1.6 : 0.42),
+    roughness: roughnessFrom(skin, { contrast: pixelArt ? 1.2 : 0.8, floor: pixelArt ? 0.35 : 0.18 }),
+  }
+  if (!pixelArt) {
+    tuneTexture(surfaceMaps.normal, tier.anisotropy)
+    tuneTexture(surfaceMaps.roughness, tier.anisotropy)
+    tuneTexture(skin, tier.anisotropy)
+  }
+
+  // Reference recipe (R3F-takes-flight plane art): layered base colour +
+  // roughness variation + clearcoat, lit by IBL. Pixel mode keeps its chunky
+  // camo/nearest-filter look; realistic mode reads as painted metal.
   const mat = (color, extra = {}) => {
-    const hasPaintTexture = extra.map !== null
-    return (
-      <meshStandardMaterial color={isBiplane && hasPaintTexture ? '#c5c6ad' : color} roughness={isBiplane ? 0.78 : 0.58} metalness={isBiplane ? 0.04 : 0.14} map={hasPaintTexture ? (isBiplane ? vintageCamoTexture() : camoTexture()) : null} roughnessMap={roughnessFrom(panelTexture(), { contrast: 1.2, floor: 0.35 })} normalMap={normalFrom(panelTexture(), 1.6)} normalScale={[0.5, 0.5]} flatShading={false} envMapIntensity={1.0} {...extra} />
-    )
+    const painted = extra.map !== null
+    const props = {
+      // Realistic mode uses the generated livery as the actual paint colour;
+      // multiplying it by the airframe tint made the dark schemes nearly black.
+      color: painted && !pixelArt ? '#ffffff' : (isBiplane && painted ? '#c5c6ad' : color),
+      roughness: pixelArt ? (isBiplane ? 0.78 : 0.58) : (isBiplane ? 0.62 : 0.42),
+      metalness: pixelArt ? (isBiplane ? 0.04 : 0.14) : (isBiplane ? 0.12 : 0.34),
+      map: painted ? (pixelArt ? (isBiplane ? vintageCamoTexture() : camoTexture()) : skin) : null,
+      roughnessMap: surfaceMaps.roughness,
+      normalMap: surfaceMaps.normal,
+      normalScale: pixelArt ? [0.5, 0.5] : [0.22, 0.22],
+      flatShading: false,
+      envMapIntensity: pixelArt ? 0.85 : 1.7,
+    }
+    if (painted && !pixelArt) {
+      props.clearcoat = 0.3
+      props.clearcoatRoughness = 0.22
+    }
+    return painted && !pixelArt
+      ? <meshPhysicalMaterial {...props} {...extra} />
+      : <meshStandardMaterial {...props} {...extra} />
   }
 
   return (
@@ -259,8 +308,38 @@ function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderR
         <>
           <mesh castShadow position={[0, 0.56, -0.72]} rotation={[Math.PI / 2, 0, 0]} scale={[1.05, 1, 0.92]}>
             <capsuleGeometry args={[0.36, 0.95, 8, 24]} />
-            <meshPhysicalMaterial color={GLASS} transparent opacity={0.38} roughness={0.03} metalness={0.05} clearcoat={1} clearcoatRoughness={0.03} envMapIntensity={2.8} reflectivity={1} depthWrite={false} side={THREE.DoubleSide} />
+            <meshPhysicalMaterial
+              color={GLASS}
+              transparent
+              opacity={pixelArt ? 0.38 : 0.28}
+              roughness={pixelArt ? 0.03 : 0.02}
+              metalness={0.05}
+              clearcoat={1}
+              clearcoatRoughness={pixelArt ? 0.03 : 0.05}
+              envMapIntensity={pixelArt ? 2.8 : 3.4}
+              iridescence={pixelArt ? 0 : 0.18}
+              reflectivity={1}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
           </mesh>
+          {/* Canopy framing: opaque metal hoops so the glass reads as a built
+              assembly rather than a translucent capsule. Realistic mode only. */}
+          {!pixelArt && (
+            <group>
+              {[-1, 1].map((side) => (
+                <mesh key={`canopy-rail-${side}`} position={[side * 0.36, 0.56, -0.72]} rotation={[0, Math.PI / 2, 0]}>
+                  <torusGeometry args={[0.36, 0.02, 6, 18, Math.PI]} />
+                  <meshStandardMaterial color="#1a252e" metalness={0.7} roughness={0.32} />
+                </mesh>
+              ))}
+              {[-1.16, -0.28].map((z) => (
+                <mesh key={`canopy-bow-${z}`} position={[0, 0.88, z]} geometry={beveledBoxGeometry(0.72, 0.045, 0.045, 0.015)}>
+                  <meshStandardMaterial color="#1a252e" metalness={0.7} roughness={0.32} />
+                </mesh>
+              ))}
+            </group>
+          )}
           <mesh position={[0, 0.365, -0.72]} geometry={beveledBoxGeometry(0.82, 0.05, 1.5, 0.025)}>{mat('#263541', { map: null, normalMap: null, bumpMap: null })}</mesh>
           <mesh position={[0, 0.46, -0.16]} geometry={beveledBoxGeometry(0.46, 0.34, 0.46, 0.08)}>{mat('#252a30')}</mesh>
           <mesh position={[0, 0.58, -0.48]}><sphereGeometry args={[0.18, 16, 12]} />{mat('#d7b58b')}</mesh>
@@ -373,6 +452,12 @@ function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderR
           </mesh>
           )
         })}
+        {!pixelArt && tier.postFx && (
+          <mesh ref={propBlurRef} position={[0, 0, 0.02]} renderOrder={2}>
+            <circleGeometry args={[1.05, 32]} />
+            <meshBasicMaterial map={propBlurTexture()} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+          </mesh>
+        )}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -0.26]}>
           <coneGeometry args={[fusRadius * 0.36, 0.72, 24]} />{mat(isBiplane ? '#7c6744' : '#c62828', { map: null, normalMap: null, bumpMap: null, metalness: 0.25, roughness: 0.35 })}
         </mesh>
@@ -400,6 +485,22 @@ function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderR
           {mat('#202a33', { map: null, normalMap: null, bumpMap: null, metalness: 0.4, roughness: 0.5 })}
         </mesh>
       ))}
+      {/* Realistic-only service wear: soot falls aft of each exhaust stack, and
+          small inset access panels break up the otherwise flat fuselage skin. */}
+      {!pixelArt && (
+        <group>
+          {[-1, 1].map((side) => (
+            <mesh key={`soot-${side}`} position={[side * (fusRadius - 0.01), -0.06, 0.3 - cowlJunctionY - 0.3]} geometry={beveledBoxGeometry(0.03, 0.4, 0.86, 0.01)}>
+              <meshStandardMaterial color="#211f1c" transparent opacity={0.34} depthWrite={false} roughness={0.95} polygonOffset polygonOffsetFactor={-1} />
+            </mesh>
+          ))}
+          {[-1, 1].flatMap((side) => [-0.2, 0.62].map((z) => (
+            <mesh key={`hatch-${side}-${z}`} position={[side * fusRadius * 0.95, 0.06, z]} geometry={beveledBoxGeometry(0.022, 0.24, 0.4, 0.008)}>
+              <meshStandardMaterial color={bodyLight} metalness={0.32} roughness={0.46} envMapIntensity={1.5} polygonOffset polygonOffsetFactor={-1} />
+            </mesh>
+          )))}
+        </group>
+      )}
       {[-1, 1].map((side) => (
         <mesh key={`navigation-light-${side}`} position={[side * (shape.wing[shape.wing.length - 1].x + shape.wing[shape.wing.length - 1].width / 2 - 0.08), -0.18, 0.36]}>
           <sphereGeometry args={[0.09, 12, 10]} />
@@ -453,7 +554,7 @@ function ProceduralAircraftModel({ aircraft, upgrades, propRef, elevRef, rudderR
   )
 }
 
-function LoadedAircraftModel({ modelUrl, propRef, elevRef, rudderRef, flapL, flapR }) {
+function LoadedAircraftModel({ modelUrl, pixelArt, propRef, elevRef, rudderRef, flapL, flapR }) {
   const { scene, animations } = useGLTF(modelUrl)
   const model = useMemo(() => {
     const clonedModel = cloneSkeleton(scene)
@@ -495,7 +596,11 @@ function LoadedAircraftModel({ modelUrl, propRef, elevRef, rudderRef, flapL, fla
     })
     // Bring imported PBR materials onto the same lighting response as the
     // procedural airframe: environment reflections on, max anisotropy, clamped roughness.
-    upgradeModelMaterials(model, { envMapIntensity: 1.25, roughnessFloor: 0.22 })
+    upgradeModelMaterials(model, {
+      envMapIntensity: pixelArt ? 1.25 : 1.9,
+      roughnessFloor: pixelArt ? 0.22 : 0.12,
+      clearcoat: pixelArt ? 0 : 0.2,
+    })
     const bindings = [
       [propRef, [/propeller/, /^prop$/, /propassembly/]],
       [elevRef, [/elevator/, /elevators/, /tailplane/]],
@@ -512,7 +617,7 @@ function LoadedAircraftModel({ modelUrl, propRef, elevRef, rudderRef, flapL, fla
         if (ref) ref.current = null
       }
     }
-  }, [model, propRef, elevRef, rudderRef, flapL, flapR])
+  }, [model, pixelArt, propRef, elevRef, rudderRef, flapL, flapR])
 
   return (
     // Imported aircraft face +Z; the flight controller's forward axis is -Z.
@@ -529,13 +634,14 @@ const glbComparisonMode = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).has('glb')
 
 export default function AircraftModel(props) {
-  const proceduralFallback = <ProceduralAircraftModel {...props} />
+  const pixelArt = useGameStore((s) => s.pixelArt)
+  const proceduralFallback = <ProceduralAircraftModel {...props} pixelArt={pixelArt} />
   if (!glbComparisonMode) return proceduralFallback
   const modelUrl = AIRCRAFT_MODEL_URLS[props.aircraft?.id] || biplaneModelUrl
   return (
     <ModelAssetBoundary fallback={proceduralFallback}>
       <Suspense fallback={proceduralFallback}>
-        <LoadedAircraftModel {...props} modelUrl={modelUrl} />
+        <LoadedAircraftModel {...props} modelUrl={modelUrl} pixelArt={pixelArt} />
       </Suspense>
     </ModelAssetBoundary>
   )

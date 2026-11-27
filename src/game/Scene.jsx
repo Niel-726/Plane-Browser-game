@@ -24,6 +24,7 @@ import { PixelPalette } from './PixelPalette.jsx'
 import { PixelOutline } from './PixelOutline.jsx'
 import { Environment, Lightformer, Clouds, Cloud } from '@react-three/drei'
 import { EffectComposer, Bloom, Vignette, ChromaticAberration, SMAA, N8AO, Pixelation } from '@react-three/postprocessing'
+import { RadialBlur, WarmGrade } from './FlightGrade.jsx'
 import { BlendFunction } from 'postprocessing'
 
 const LASER_SPEED = 280
@@ -44,6 +45,7 @@ export default function Scene() {
   const runId = useGameStore((s) => s.runId)
   const pixelArt = useGameStore((s) => s.pixelArt)
   const pixelSize = useGameStore((s) => s.pixelSize)
+  const reduceMotion = useGameStore((s) => s.reduceMotion)
   const renderDpr = useThree((s) => s.viewport.dpr)
   const tier = useQualityTier()
   const [lasers, setLasers] = useState([])
@@ -541,6 +543,12 @@ export default function Scene() {
       postEffects.push(<PixelPalette key="palette" levels={24} granularity={pixelGranularityPx} />)
     } else {
       postEffects.push(<ChromaticAberration key="ca" blendFunction={BlendFunction.NORMAL} offset={[0.0006, 0.0006]} />)
+      // Boost-only grade from the plane-art reference. Both effects idle at
+      // zero, so normal flight keeps true snow/city colours.
+      if (!reduceMotion) {
+        postEffects.push(<RadialBlur key="radial-blur" />)
+        postEffects.push(<WarmGrade key="warm-grade" />)
+      }
     }
     postEffects.push(<Vignette key="vignette" eskil={false} offset={0.25} darkness={0.55} />)
   }

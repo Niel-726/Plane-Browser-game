@@ -1,5 +1,9 @@
 # Aircraft Visual Upgrade Plan — Unity Project
 
+> **SUPERSEDED** — do not implement from this document. The playable runtime is
+> React Three Fiber, not Unity; the active plan is `aircraft-visual-upgrade-r3f.md`.
+> This file is kept only as a historical reference for a hypothetical Unity port.
+
 > **Goal**: Transform aircraft visual fidelity from "functional" to "simulation-grade" while maintaining 60+ FPS on target hardware.
 
 ---

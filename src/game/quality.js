@@ -104,7 +104,7 @@ export function tuneTexture(tex, anisotropy = 16) {
 // Imported GLB assets arrive with whatever the exporter left behind: unlit-ish
 // roughness, 1x anisotropy, no environment contribution. Normalise them so
 // they sit in the same lighting model as the procedural fallbacks.
-export function upgradeModelMaterials(root, { envMapIntensity = 1.15, roughnessFloor = 0 } = {}) {
+export function upgradeModelMaterials(root, { envMapIntensity = 1.15, roughnessFloor = 0, clearcoat = 0 } = {}) {
   if (!root) return
   root.traverse((child) => {
     if (!child.isMesh && !child.isSkinnedMesh) return
@@ -112,6 +112,7 @@ export function upgradeModelMaterials(root, { envMapIntensity = 1.15, roughnessF
     for (const material of materials) {
       if (!material) continue
       if ('envMapIntensity' in material) material.envMapIntensity = envMapIntensity
+      if ('clearcoat' in material && clearcoat > 0) material.clearcoat = clearcoat
       if (roughnessFloor > 0 && 'roughness' in material) {
         material.roughness = Math.max(material.roughness, roughnessFloor)
       }

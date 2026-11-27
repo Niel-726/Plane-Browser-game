@@ -6,7 +6,8 @@ import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
 import { mapConfig } from './balance.js'
 import { GUN_HEAT } from './weapons.js'
-import AircraftModel from './AircraftModel.jsx'
+import { useQualityTier } from './quality.js'
+import AircraftRenderer from './AircraftRenderer.jsx'
 
 const _forward = new THREE.Vector3()
 const _behind = new THREE.Vector3()
@@ -76,6 +77,11 @@ export default function Plane() {
   const selectedAircraft = useGameStore((s) => s.selectedAircraft)
   const upgrades = useGameStore((s) => s.upgrades)
   const missionId = useGameStore((s) => s.currentMission?.id || 1)
+  const pixelArt = useGameStore((s) => s.pixelArt)
+  const tier = useQualityTier()
+  // Warm rim light borrowed from the R3F plane-art reference. Attached to the
+  // visual group so it tracks the airframe; off entirely in pixel/low mode.
+  const rimIntensity = !pixelArt && tier.postFx ? (tier.shadowMap >= 2048 ? 1.3 : 0.7) : 0
   const ac = AIRCRAFT[selectedAircraft] || AIRCRAFT[0]
   // Every mission places the city on a different side of the island, so the
   // player enters from a different bearing each time.
@@ -343,7 +349,10 @@ export default function Plane() {
     <group ref={group} position={[spawn.x, spawn.y, spawn.z]} rotation={[0, spawn.yaw, 0]} scale={2.7}>
       <pointLight color="#dceeff" intensity={18} distance={34} decay={2} position={[0, 3, 0]} />
       <group ref={visualRef}>
-      <AircraftModel
+      {rimIntensity > 0 && (
+        <pointLight color="#f3d29a" intensity={rimIntensity} distance={11} decay={2} position={[-2, 1.4, 1.6]} />
+      )}
+      <AircraftRenderer
         aircraft={ac}
         upgrades={upgrades}
         propRef={propRef}
