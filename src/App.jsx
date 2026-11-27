@@ -93,6 +93,9 @@ export default function App() {
 
   return (
     <AppBoundary>
+    <a href="#main-content" className="skip-link">
+      Skip to main content
+    </a>
     <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${phase === 'playing' ? 'cursor-none' : ''}`}>
       <Canvas
         shadows={maxDpr(quality) >= 1 ? 'soft' : false}
@@ -115,13 +118,20 @@ export default function App() {
         <Scene />
       </Canvas>
 
-      {/* Overlay must NOT block canvas clicks — pointer-events-none so LMB reaches the game */}
-      <div className="absolute inset-0 pointer-events-none">
-        {phase === 'playing' && <HUD />}
-      </div>
+      {/* HUD during gameplay: pointer-events-none so LMB reaches the game canvas */}
+      {phase === 'playing' && (
+        <main id="main-content" className="absolute inset-0 pointer-events-none" role="main">
+          <HUD />
+        </main>
+      )}
 
-      {phase === 'hangar' && <Hangar />}
-      {(phase === 'victory' || phase === 'defeat') && <EndOverlay />}
+      {/* Hangar and EndOverlay: need pointer events for buttons, scrolling, etc. */}
+      {(phase === 'hangar' || phase === 'victory' || phase === 'defeat') && (
+        <main id="main-content" className="absolute inset-0 overflow-y-auto" role="main" style={{ overscrollBehavior: 'contain' }}>
+          {phase === 'hangar' && <Hangar />}
+          {(phase === 'victory' || phase === 'defeat') && <EndOverlay />}
+        </main>
+      )}
     </div>
     </AppBoundary>
   )

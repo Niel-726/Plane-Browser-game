@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useGameStore } from '../store.js'
+import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight } from 'lucide-react'
 
 export default function EndOverlay() {
   const phase = useGameStore((s) => s.phase)
@@ -24,27 +25,97 @@ export default function EndOverlay() {
 
   if (phase !== 'victory' && phase !== 'defeat') return null
   const isWin = phase === 'victory'
+  const cityMaxHealth = mission?.cityMaxHealth || 100
+  const stars = isWin && !isEndless ? Math.max(1, Math.min(3, Math.round((cityHealth / cityMaxHealth) * 3))) : 0
 
   return (
-    <div className={`absolute inset-0 z-20 flex items-center justify-center p-6 ${isWin ? 'bg-emerald-950/70' : 'bg-red-950/70'} backdrop-blur-sm`}>
-      <div className="bg-slate-950/90 border border-white/15 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl">
-        <div className="text-6xl">{isWin ? '🏆' : '💥'}</div>
-        <h2 className={`text-3xl font-black mt-3 ${isWin ? 'text-emerald-300' : 'text-red-400'}`}>{isWin ? (isEndless ? 'SURVIVED!' : 'VICTORY!') : 'CITY DESTROYED'}</h2>
-        <p className="text-slate-300 mt-1">{mission?.name}</p>
-        <div className="grid grid-cols-2 gap-3 mt-5 text-sm">
-          <div className="bg-white/5 rounded-xl p-3"><div className="text-slate-400 text-xs">Dragons Down</div><div className="text-white font-black text-xl">{kills}</div></div>
-          <div className="bg-white/5 rounded-xl p-3"><div className="text-slate-400 text-xs">City Health</div><div className="text-white font-black text-xl">{cityHealth}</div></div>
-          <div className="bg-white/5 rounded-xl p-3"><div className="text-slate-400 text-xs">Coins Earned</div><div className="text-amber-300 font-black text-xl">🪙 {runCoins}</div></div>
-          <div className="bg-white/5 rounded-xl p-3"><div className="text-slate-400 text-xs">Rating</div><div className="text-amber-300 font-black text-xl">{isWin && !isEndless ? '★'.repeat(Math.max(1, Math.min(3, Math.round(cityHealth / 34)))) : '—'}</div></div>
-        </div>
-        {isWin && <p className="mt-4 text-amber-300 font-bold">Reward: {mission?.reward}</p>}
-        {!isWin && <p className="mt-4 text-slate-400 text-sm">The dragons breached the city. Upgrade in the hangar and try again.</p>}
-        <div className="flex flex-col gap-2 mt-6">
-          {isWin && !isEndless && mission?.id < 15 && (
-            <button onClick={nextMission} className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold py-3 rounded-xl">Next Mission →</button>
+    <div className={`absolute inset-0 z-20 flex items-center justify-center p-6 ${isWin ? 'bg-[var(--color-success)]/15' : 'bg-[var(--color-destructive)]/15'} backdrop-blur`}>
+      <div className="panel-elevated max-w-md w-full text-center" role="dialog" aria-modal="true" aria-label={isWin ? 'Mission Victory' : 'Mission Failed'}>
+        <div className="mb-4" aria-hidden="true">
+          {isWin ? (
+            <Trophy className="w-16 h-16 mx-auto text-[var(--color-warning)]" strokeWidth={1.5} />
+          ) : (
+            <div className="w-16 h-16 mx-auto rounded-full bg-[var(--color-destructive)]/20 flex items-center justify-center">
+              <Zap className="w-8 h-8 text-[var(--color-destructive)]" />
+            </div>
           )}
-          <button onClick={retry} className="w-full bg-cyan-500 hover:bg-cyan-400 text-white font-bold py-3 rounded-xl">↻ Replay <kbd className="opacity-70">[R]</kbd></button>
-          <button onClick={goHangar} className="w-full bg-white/10 hover:bg-white/20 text-white font-bold py-3 rounded-xl">Hangar <kbd className="opacity-70">[Enter]</kbd></button>
+        </div>
+
+        <h2 className="text-heading font-black text-3xl mb-1" style={{ color: isWin ? 'var(--color-success)' : 'var(--color-destructive)' }}>
+          {isWin ? (isEndless ? 'SURVIVED!' : 'VICTORY!') : 'CITY DESTROYED'}
+        </h2>
+        <p className="text-sm mb-4" style={{ color: 'var(--fg-muted)' }}>{mission?.name}</p>
+
+        <div className="grid grid-cols-2 gap-3 mb-5">
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Target className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> Dragons Down
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--fg)' }}>{kills}</div>
+          </div>
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Shield className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> City Health
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--fg)' }}>{cityHealth}</div>
+          </div>
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Flame className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> Coins Earned
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--color-warning)' }}>
+              {runCoins}
+            </div>
+          </div>
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Star className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> Rating
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--color-warning)' }}>
+              {isWin && !isEndless ? '★'.repeat(stars) : '—'}
+            </div>
+          </div>
+        </div>
+
+        {isWin && (
+          <p className="text-heading font-bold mb-4" style={{ color: 'var(--color-warning)' }}>
+            <ArrowRight className="w-4 h-4 inline-block mr-1" aria-hidden="true" /> Reward: {mission?.reward}
+          </p>
+        )}
+
+        {!isWin && (
+          <p className="text-sm mb-4" style={{ color: 'var(--fg-muted)' }}>
+            The dragons breached the city. Upgrade in the hangar and try again.
+          </p>
+        )}
+
+        <div className="flex flex-col gap-2">
+          {isWin && !isEndless && mission?.id < 15 && (
+            <button
+              onClick={nextMission}
+              className="btn btn-primary w-full"
+              aria-label="Proceed to next mission"
+            >
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              Next Mission
+            </button>
+          )}
+          <button
+            onClick={retry}
+            className="btn btn-secondary w-full"
+            aria-label="Replay current mission [R]"
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            Replay <kbd className="opacity-70 ml-1">[R]</kbd>
+          </button>
+          <button
+            onClick={goHangar}
+            className="btn btn-ghost w-full"
+            aria-label="Return to hangar [Enter]"
+          >
+            <Settings className="w-4 h-4" aria-hidden="true" />
+            Hangar <kbd className="opacity-70 ml-1">[Enter]</kbd>
+          </button>
         </div>
       </div>
     </div>

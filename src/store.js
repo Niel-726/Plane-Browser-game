@@ -183,6 +183,17 @@ export const useGameStore = create((set, get) => {
     // render settings so the choice survives a reload.
     pixelArt: (() => { try { return localStorage.getItem('ddPixelArt') !== '0' } catch { return true } })(),
     pixelSize: (() => { try { const n = Number(localStorage.getItem('ddPixelSize')); return [1, 2, 3].includes(n) ? n : 2 } catch { return 2 } })(),
+    // Aim Assist & Crosshair Customization
+    aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
+    aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
+    crosshairStyle: (() => { try { return localStorage.getItem('ddCrosshairStyle') || 'default' } catch { return 'default' } })(),
+    crosshairColor: (() => { try { return localStorage.getItem('ddCrosshairColor') || '#22C55E' } catch { return '#22C55E' } })(),
+    crosshairColorH: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorH')); return Number.isFinite(n) && n >= 0 && n <= 360 ? n : 120 } catch { return 120 } })(),
+    crosshairColorS: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorS')); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 100 } catch { return 100 } })(),
+    crosshairColorL: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorL')); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 50 } catch { return 50 } })(),
+    crosshairSize: (() => { try { const n = Number(localStorage.getItem('ddCrosshairSize')); return [1, 2, 3, 4].includes(n) ? n : 2 } catch { return 2 } })(),
+    crosshairGap: (() => { try { const n = Number(localStorage.getItem('ddCrosshairGap')); return [0, 1, 2, 3, 4].includes(n) ? n : 2 } catch { return 2 } })(),
+    crosshairOpacity: (() => { try { const n = Number(localStorage.getItem('ddCrosshairOpacity')); return [0.3, 0.5, 0.7, 1.0].includes(n) ? n : 0.7 } catch { return 0.7 } })(),
     selectedMissionId: save.unlocked,
     runId: 0,
     // Dragon GLB asset readiness. The dragons are the imported GLB models (the
@@ -204,6 +215,31 @@ export const useGameStore = create((set, get) => {
     setMuted: (v) => { try { localStorage.setItem('ddMuted', v ? '1' : '0') } catch {}; set({ muted: v }) },
     setPixelArt: (v) => { try { localStorage.setItem('ddPixelArt', v ? '1' : '0') } catch {}; set({ pixelArt: v }) },
     setPixelSize: (v) => { const size = [1, 2, 3].includes(v) ? v : 2; try { localStorage.setItem('ddPixelSize', String(size)) } catch {}; set({ pixelSize: size }) },
+    // HSL to Hex conversion
+    hslToHex: (h, s, l) => {
+      const hue = h / 360
+      const sat = s / 100
+      const light = l / 100
+      const a = sat * Math.min(light, 1 - light)
+      const f = (n) => {
+        const k = (n + hue * 12) % 12
+        const color = light - a * Math.max(Math.min(k - 3, 9 - k, 1), -1)
+        return Math.round(255 * color).toString(16).padStart(2, '0')
+      }
+      return `#${f(0)}${f(8)}${f(4)}`
+    },
+
+    // Aim Assist & Crosshair Customization
+    setAimAssist: (v) => { try { localStorage.setItem('ddAimAssist', v ? '1' : '0') } catch {}; set({ aimAssist: v }) },
+    setAimAssistStyle: (v) => { try { localStorage.setItem('ddAimAssistStyle', v) } catch {}; set({ aimAssistStyle: v }) },
+    setCrosshairStyle: (v) => { try { localStorage.setItem('ddCrosshairStyle', v) } catch {}; set({ crosshairStyle: v }) },
+    setCrosshairColor: (v) => { try { localStorage.setItem('ddCrosshairColor', v) } catch {}; set({ crosshairColor: v }) },
+    setCrosshairColorH: (v) => { const h = Math.max(0, Math.min(360, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorH', String(h)) } catch {}; set({ crosshairColorH: h, crosshairColor: get().hslToHex(h, get().crosshairColorS, get().crosshairColorL) }) },
+    setCrosshairColorS: (v) => { const s = Math.max(0, Math.min(100, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorS', String(s)) } catch {}; set({ crosshairColorS: s, crosshairColor: get().hslToHex(get().crosshairColorH, s, get().crosshairColorL) }) },
+    setCrosshairColorL: (v) => { const l = Math.max(0, Math.min(100, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorL', String(l)) } catch {}; set({ crosshairColorL: l, crosshairColor: get().hslToHex(get().crosshairColorH, get().crosshairColorS, l) }) },
+    setCrosshairSize: (v) => { const size = [1, 2, 3, 4].includes(v) ? v : 2; try { localStorage.setItem('ddCrosshairSize', String(size)) } catch {}; set({ crosshairSize: size }) },
+    setCrosshairGap: (v) => { const gap = [0, 1, 2, 3, 4].includes(v) ? v : 2; try { localStorage.setItem('ddCrosshairGap', String(gap)) } catch {}; set({ crosshairGap: gap }) },
+    setCrosshairOpacity: (v) => { const opacity = [0.3, 0.5, 0.7, 1.0].includes(v) ? v : 0.7; try { localStorage.setItem('ddCrosshairOpacity', String(opacity)) } catch {}; set({ crosshairOpacity: opacity }) },
     cycleCamera: () => set({ cameraMode: (get().cameraMode + 1) % 3 }),
     startMission: (mission, endless = false) => {
       const ac = AIRCRAFT[get().selectedAircraft] || AIRCRAFT[0]
