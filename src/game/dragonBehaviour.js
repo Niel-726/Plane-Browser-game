@@ -1,0 +1,51 @@
+// Pure, testable dragon behaviour helpers (no React / Three imports).
+
+// --- Hit reaction -------------------------------------------------------
+// A dragon that takes a hit used to switch to the 'break' state, which has the
+// FASTEST wing beat in the table - so every bullet made the creature flap
+// frantically, which reads as erratic rather than hurt. Instead a hit causes a
+// short 'stagger': a slower, lower-amplitude, head-down beat that looks like a
+// flinch. The dragon resumes its previous behaviour once the stagger expires.
+//
+// The stagger uses its own timer (it must never inherit the raid timer) and a
+// per-burst budget, so sustained fire cannot stun-lock a dragon - it would
+// never attack the city again.
+export const STAGGER_HIT_TIME = 0.75      // flinch granted by a single hit
+export const STAGGER_BURST_CAP = 1.9      // max total stagger from one burst
+
+// Applies the hit reaction to a dragon state object.
+// `data.prevMode` remembers what the dragon was doing so it can resume it.
+export function staggerDragon(data, duration = STAGGER_HIT_TIME, cap = STAGGER_BURST_CAP) {
+  if (!data) return
+  if (data.mode !== 'stagger') {
+    // Remember what the dragon was doing so it can resume it. The BUDGET is
+    // not reset here - it recovers gradually, so sustained fire cannot keep
+    // the dragon permanently flinched.
+    data.prevMode = data.mode
+    data.staggerTimer = 0
+  }
+  const used = data.staggerUsed || 0
+  if (used >= cap) return
+  const grant = Math.min(duration, cap - used)
+  data.staggerUsed = used + grant
+  data.mode = 'stagger'
+  data.staggerTimer = Math.max(data.staggerTimer || 0, grant)
+}
+
+// Resolves the end of a stagger: returns the mode the dragon should resume.
+// A raid whose target was destroyed while the dragon flinched falls back to
+// 'cruise' so the next tick can pick a fresh target.
+//
+// The stagger BUDGET is deliberately not reset here - it recovers gradually
+// while the dragon flies normally, so continuous fire cannot keep the dragon
+// permanently flinched (it would never attack the city again).
+export function resolveStagger(data, hasValidRaidTarget) {
+  const resume = data?.prevMode || 'cruise'
+  if (data) {
+    data.prevMode = null
+    data.staggerTimer = 0
+  }
+  if (resume === 'raid' && !hasValidRaidTarget) return 'cruise'
+  if (resume === 'stagger' || resume === 'break') return 'cruise'
+  return resume
+}

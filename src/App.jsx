@@ -1,0 +1,128 @@
+import { Component, useEffect, useState } from 'react'
+import { Canvas } from '@react-three/fiber'
+import * as THREE from 'three'
+import Scene from './game/Scene.jsx'
+import { prewarmDragonModels } from './game/Dragon.jsx'
+import Hangar from './ui/Hangar.jsx'
+import HUD from './ui/HUD.jsx'
+import EndOverlay from './ui/EndOverlay.jsx'
+import { useGameStore } from './store.js'
+import { audio } from './game/audio.js'
+import { maxDpr, effectiveDpr, applyToneMapping } from './game/quality.js'
+import { preloadDragonAssets, subscribeDragonAssets } from './game/dragonAssets.js'
+import { setPixelArtTextures } from './game/textures.js'
+import WebGLFallback from './ui/WebGLFallback.jsx'
+
+// Three.js and the hangar's PlayCanvas preview throw from mount when the
+// browser refuses a WebGL context. Catch it anywhere in the tree so the player
+// sees guidance instead of a blank page.
+class AppBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) { return { error } }
+  componentDidCatch(error) { console.error('WebGL failed:', error) }
+  render() {
+    return this.state.error ? <WebGLFallback message={String(this.state.error.message || this.state.error)} /> : this.props.children
+  }
+}
+
+// Quick capability probe. Release the probe context immediately so it does not
+// consume one of the browser's limited WebGL contexts.
+function probeWebGL() {
+  try {
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!gl) return false
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+export default function App() {
+  const phase = useGameStore((s) => s.phase)
+  const quality = useGameStore((s) => s.quality)
+  const muted = useGameStore((s) => s.muted)
+  const pixelArt = useGameStore((s) => s.pixelArt)
+  const pixelSize = useGameStore((s) => s.pixelSize)
+  const renderDpr = effectiveDpr(quality, pixelArt, pixelSize)
+  const [webglAvailable] = useState(probeWebGL)
+
+  useEffect(() => { audio.setMuted(muted) }, [muted])
+  useEffect(() => { setPixelArtTextures(pixelArt) }, [pixelArt])
+
+  // The dragons are the imported GLB models - there is no procedural fallback
+  // any more - so download and parse them up-front and let the hangar gate the
+  // mission launch on them.
+  useEffect(() => {
+    let warmed = false
+    const unsubscribe = subscribeDragonAssets((state) => {
+      useGameStore.getState().setDragonAssets(state.ready, state.progress, state.error ? String(state.error.message || state.error) : null)
+      // Fill the dragon model pool in idle slices while the player is still in
+      // the hangar, so the first wave does not clone ~480-mesh GLBs mid-combat.
+      if (state.ready && !warmed) { warmed = true; prewarmDragonModels() }
+    })
+    preloadDragonAssets()
+    return unsubscribe
+  }, [])
+  useEffect(() => {
+    const onClick = (e) => { if (e.target?.closest?.('button')) audio.uiClick() }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const store = useGameStore.getState()
+      if (e.code === 'KeyH' && store.phase === 'playing') store.toggleAnalyst()
+      if (e.code === 'KeyP' && store.phase === 'playing') store.togglePause()
+      if (e.code === 'Escape' && store.phase === 'playing') store.togglePause() // Skyfang: Esc/P pause
+      if (e.code === 'F3') { e.preventDefault(); if (store.phase === 'playing') store.toggleDebug() }
+      if (e.code === 'KeyT' && store.phase === 'playing') store.dismissTutorial() // T = skip tutorial
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Skip the whole UI (including the PlayCanvas hangar preview) when WebGL is
+  // unavailable — otherwise that preview throws and unmounts the entire tree.
+  if (!webglAvailable) return <WebGLFallback message="WebGL is disabled or unavailable in this browser." />
+
+  return (
+    <AppBoundary>
+    <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${phase === 'playing' ? 'cursor-none' : ''}`}>
+      <Canvas
+        shadows={maxDpr(quality) >= 1 ? 'soft' : false}
+        dpr={renderDpr < 1 ? renderDpr : [1, renderDpr]}
+        camera={{ position: [0, 185, 390], fov: 62, near: 0.1, far: 2200 }}
+        gl={{
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.06,
+          powerPreference: 'high-performance',
+          stencil: false,
+        }}
+        onCreated={(state) => {
+          applyToneMapping(state.gl)
+          window.__r3f = { scene: state.scene, gl: state.gl, camera: state.camera }
+        }}
+      >
+        {/* No key: Scene resets itself on runId (see its reset effect). Keying
+            it remounted the whole R3F graph and leaked ~1k meshes per sortie. */}
+        <Scene />
+      </Canvas>
+
+      {/* Overlay must NOT block canvas clicks — pointer-events-none so LMB reaches the game */}
+      <div className="absolute inset-0 pointer-events-none">
+        {phase === 'playing' && <HUD />}
+      </div>
+
+      {phase === 'hangar' && <Hangar />}
+      {(phase === 'victory' || phase === 'defeat') && <EndOverlay />}
+    </div>
+    </AppBoundary>
+  )
+}

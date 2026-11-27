@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "@fontsource/pixelify-sans/latin-400.css";
+@import "@fontsource/pixelify-sans/latin-700.css";
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1020;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+canvas { display: block; }
+
+/* ---- Pixel-art presentation --------------------------------------------
+   The 3D canvas keeps all of its geometry and texture detail; only its
+   sampling is snapped to a coarse grid. The DOM overlay stays crisp so the
+   HUD remains readable, but adopts a pixel typeface and hard-edged panels.
+   ------------------------------------------------------------------------ */
+.pixel-ui canvas {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.pixel-ui,
+.pixel-ui * {
+  font-family: "Pixelify Sans", ui-monospace, "Courier New", monospace !important;
+}
+
+/* Tiny 8-10px UI labels need a little more room in a pixel typeface. */
+.pixel-ui [class*="text-[8px]"],
+.pixel-ui [class*="text-[9px]"] {
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+/* Square off panels, but keep genuinely circular reticles and indicator dots. */
+.pixel-ui [class*="rounded"]:not([class*="rounded-full"]) {
+  border-radius: 0 !important;
+}
+
+.pixel-ui [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+}

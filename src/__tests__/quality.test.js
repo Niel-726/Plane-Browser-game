@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr } from '../game/quality.js'
+
+function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: coarse }) })
+  vi.stubGlobal('navigator', { deviceMemory: memory, hardwareConcurrency: cores })
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('automatic graphics quality', () => {
+  it('uses the balanced tier on desktop hardware with unknown GPU performance', () => {
+    setDevice({ memory: 16, cores: 16 })
+    expect(detectTier()).toBe('medium')
+  })
+
+  it('reduces expensive effects at balanced and low quality', () => {
+    expect(QUALITY_TIERS.medium).toMatchObject({ maxDpr: 1.25, shadowMap: 1024, ao: false, cloudCount: 1 })
+    expect(QUALITY_TIERS.low).toMatchObject({ maxDpr: 0.75, shadowMap: 0, postFx: false, cloudCount: 0 })
+  })
+
+  it('selects low for a resource-limited device', () => {
+    setDevice({ memory: 2, cores: 2 })
+    expect(detectTier()).toBe('low')
+  })
+
+  it('preserves the manual high-quality option', () => {
+    setDevice()
+    expect(resolveTier('high')).toBe('high')
+  })
+})
+
+describe('pixel-art presentation', () => {
+  it('converts CSS pixel size to render-pixel granularity using DPR', () => {
+    expect(pixelGranularity(2, 1)).toBe(2)
+    expect(pixelGranularity(2, 2)).toBe(4)
+    expect(pixelGranularity(3, 1.5)).toBe(5)
+    expect(pixelGranularity(99, 1)).toBe(2)
+  })
+
+  it('keeps post-FX tiers at full DPR and pixelates in the composer', () => {
+    expect(effectiveDpr('medium', true, 2)).toBe(QUALITY_TIERS.medium.maxDpr)
+    expect(effectiveDpr('high', true, 3)).toBe(QUALITY_TIERS.high.maxDpr)
+  })
+
+  it('uses a smaller framebuffer on the no-post-FX low tier', () => {
+    expect(effectiveDpr('low', true, 2)).toBe(0.5)
+    expect(effectiveDpr('low', true, 3)).toBeCloseTo(1 / 3)
+    expect(effectiveDpr('low', false, 2)).toBe(QUALITY_TIERS.low.maxDpr)
+  })
+})

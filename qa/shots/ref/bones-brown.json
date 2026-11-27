@@ -1,0 +1,1931 @@
+{
+ "rows": [
+  {
+   "name": "GLTF_created_0_rootJoint",
+   "parent": "GLTF_created_0",
+   "w": [
+    -0.249,
+    -1.348,
+    -1.332
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Skeleton_609_rootJoint_7",
+   "parent": "GLTF_created_0_rootJoint",
+   "w": [
+    -0.249,
+    -1.348,
+    -1.332
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "root_01_8",
+   "parent": "Skeleton_609_rootJoint_7",
+   "w": [
+    -0.249,
+    -1.348,
+    -1.332
+   ],
+   "lq": [
+    -0.7071,
+    0,
+    0,
+    0.7071
+   ],
+   "lt": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__02_9",
+   "parent": "root_01_8",
+   "w": [
+    0.044,
+    -0.482,
+    0.034
+   ],
+   "lq": [
+    0.4281,
+    0.4281,
+    -0.5628,
+    0.5628
+   ],
+   "lt": [
+    0,
+    157.953,
+    202.143
+   ]
+  },
+  {
+   "name": "MountainDragon__Pelvis_03_10",
+   "parent": "MountainDragon__02_9",
+   "w": [
+    0.044,
+    -0.482,
+    0.034
+   ],
+   "lq": [
+    -0.494,
+    -0.4978,
+    -0.506,
+    0.5021
+   ],
+   "lt": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Spine_04_11",
+   "parent": "MountainDragon__Pelvis_03_10",
+   "w": [
+    -0.08,
+    -0.342,
+    -0.353
+   ],
+   "lq": [
+    -0.0055,
+    -0.0086,
+    0.112,
+    0.9937
+   ],
+   "lt": [
+    64.186,
+    19.46,
+    1.053
+   ]
+  },
+  {
+   "name": "MountainDragon__Spine1_05_12",
+   "parent": "MountainDragon__Spine_04_11",
+   "w": [
+    -0.272,
+    -0.083,
+    -0.931
+   ],
+   "lq": [
+    -0.0046,
+    -0.0001,
+    -0.0743,
+    0.9972
+   ],
+   "lt": [
+    103.334,
+    -0.124,
+    0.001
+   ]
+  },
+  {
+   "name": "MountainDragon__Neck_06_13",
+   "parent": "MountainDragon__Spine1_05_12",
+   "w": [
+    -0.554,
+    0.507,
+    -1.692
+   ],
+   "lq": [
+    0.0002,
+    -0.0035,
+    0.0649,
+    0.9979
+   ],
+   "lt": [
+    156.107,
+    -12.825,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Neck1_07_14",
+   "parent": "MountainDragon__Neck_06_13",
+   "w": [
+    -0.661,
+    0.655,
+    -2.006
+   ],
+   "lq": [
+    0.0001,
+    -0.0034,
+    0.0881,
+    0.9961
+   ],
+   "lt": [
+    56.775,
+    -0.044,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Neck2_08_15",
+   "parent": "MountainDragon__Neck1_07_14",
+   "w": [
+    -0.769,
+    0.743,
+    -2.342
+   ],
+   "lq": [
+    0,
+    0,
+    -0.0047,
+    1
+   ],
+   "lt": [
+    56.767,
+    -0.045,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Neck3_09_16",
+   "parent": "MountainDragon__Neck2_08_15",
+   "w": [
+    -0.878,
+    0.834,
+    -2.677
+   ],
+   "lq": [
+    0,
+    0,
+    -0.0631,
+    0.998
+   ],
+   "lt": [
+    56.761,
+    -0.045,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Head_010_17",
+   "parent": "MountainDragon__Neck3_09_16",
+   "w": [
+    -0.988,
+    0.968,
+    -2.997
+   ],
+   "lq": [
+    -0.0034,
+    0.0008,
+    -0.0075,
+    1
+   ],
+   "lt": [
+    56.767,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Ponytail1_011_18",
+   "parent": "MountainDragon__Head_010_17",
+   "w": [
+    -0.997,
+    0.841,
+    -3.09
+   ],
+   "lq": [
+    0,
+    0,
+    0.2966,
+    0.955
+   ],
+   "lt": [
+    5.576,
+    23.908,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_Arm_012_19",
+   "parent": "MountainDragon__Spine1_05_12",
+   "w": [
+    -0.175,
+    0.649,
+    -1.328
+   ],
+   "lq": [
+    -0.0848,
+    -0.2527,
+    0.9124,
+    -0.3105
+   ],
+   "lt": [
+    105.106,
+    -64.21,
+    -44.4
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_ForeArm_013_20",
+   "parent": "MountainDragon_WingR_Arm_012_19",
+   "w": [
+    0.458,
+    0.727,
+    -0.361
+   ],
+   "lq": [
+    0.0122,
+    0.029,
+    0.9243,
+    0.3803
+   ],
+   "lt": [
+    180.831,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_Hand_014_21",
+   "parent": "MountainDragon_WingR_ForeArm_013_20",
+   "w": [
+    0.271,
+    1.346,
+    -1.141
+   ],
+   "lq": [
+    -0.0184,
+    -0.083,
+    -0.3633,
+    0.9278
+   ],
+   "lt": [
+    158.126,
+    -2.056,
+    -5.001
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerA_1_015_22",
+   "parent": "MountainDragon_WingR_Hand_014_21",
+   "w": [
+    0.306,
+    1.757,
+    -1.335
+   ],
+   "lq": [
+    -0.0001,
+    0.1096,
+    -0.5533,
+    0.8257
+   ],
+   "lt": [
+    68.966,
+    15.114,
+    -7.979
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerA_2_016_23",
+   "parent": "MountainDragon_WingR_FingerA_1_015_22",
+   "w": [
+    1.395,
+    2.326,
+    -0.549
+   ],
+   "lq": [
+    -0.0014,
+    0.0356,
+    -0.3439,
+    0.9383
+   ],
+   "lt": [
+    227.666,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerA_3_017_24",
+   "parent": "MountainDragon_WingR_FingerA_2_016_23",
+   "w": [
+    2.366,
+    1.918,
+    0.573
+   ],
+   "lq": [
+    -0.0024,
+    0.0083,
+    -0.2779,
+    0.9606
+   ],
+   "lt": [
+    240.202,
+    0.008,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerC_1_018_25",
+   "parent": "MountainDragon_WingR_Hand_014_21",
+   "w": [
+    0.373,
+    1.626,
+    -0.958
+   ],
+   "lq": [
+    -0.0674,
+    0.0082,
+    -0.7983,
+    0.5984
+   ],
+   "lt": [
+    38.702,
+    -35.873,
+    13.914
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerC_2_019_26",
+   "parent": "MountainDragon_WingR_FingerC_1_018_25",
+   "w": [
+    0.732,
+    1.501,
+    -0.307
+   ],
+   "lq": [
+    0,
+    0.0031,
+    -0.1423,
+    0.9898
+   ],
+   "lt": [
+    117.666,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerC_3_020_27",
+   "parent": "MountainDragon_WingR_FingerC_2_019_26",
+   "w": [
+    1.009,
+    1.175,
+    0.334
+   ],
+   "lq": [
+    -0.002,
+    0.0026,
+    -0.224,
+    0.9746
+   ],
+   "lt": [
+    120.203,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerB_1_021_28",
+   "parent": "MountainDragon_WingR_Hand_014_21",
+   "w": [
+    0.366,
+    1.758,
+    -1.141
+   ],
+   "lq": [
+    0.021,
+    0.0393,
+    -0.7264,
+    0.6859
+   ],
+   "lt": [
+    64.189,
+    -14.514,
+    2.568
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerB_2_022_29",
+   "parent": "MountainDragon_WingR_FingerB_1_021_28",
+   "w": [
+    1.059,
+    1.766,
+    -0.37
+   ],
+   "lq": [
+    0.0049,
+    -0.0283,
+    -0.1794,
+    0.9834
+   ],
+   "lt": [
+    161.772,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingR_FingerB_3_023_30",
+   "parent": "MountainDragon_WingR_FingerB_2_022_29",
+   "w": [
+    1.654,
+    1.4,
+    0.53
+   ],
+   "lq": [
+    0.0026,
+    -0.0165,
+    -0.2226,
+    0.9748
+   ],
+   "lt": [
+    177.841,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_Arm_024_31",
+   "parent": "MountainDragon__Spine1_05_12",
+   "w": [
+    -0.72,
+    0.581,
+    -1.179
+   ],
+   "lq": [
+    -0.3105,
+    0.9125,
+    -0.2525,
+    -0.0846
+   ],
+   "lt": [
+    105.106,
+    -64.21,
+    44.441
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_ForeArm_025_32",
+   "parent": "MountainDragon_WingL_Arm_024_31",
+   "w": [
+    -0.778,
+    0.573,
+    -0.022
+   ],
+   "lq": [
+    0.0122,
+    -0.029,
+    0.9244,
+    -0.3801
+   ],
+   "lt": [
+    180.831,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_Hand_026_33",
+   "parent": "MountainDragon_WingL_ForeArm_025_32",
+   "w": [
+    -1.157,
+    1.168,
+    -0.75
+   ],
+   "lq": [
+    0.0166,
+    -0.0873,
+    0.3628,
+    0.9276
+   ],
+   "lt": [
+    158.125,
+    2.056,
+    -5.001
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerA_1_027_34",
+   "parent": "MountainDragon_WingL_Hand_026_33",
+   "w": [
+    -1.374,
+    1.548,
+    -0.874
+   ],
+   "lq": [
+    0.0214,
+    0.1343,
+    0.5245,
+    0.8405
+   ],
+   "lt": [
+    68.966,
+    -15.114,
+    -7.979
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerA_2_028_35",
+   "parent": "MountainDragon_WingL_FingerA_1_027_34",
+   "w": [
+    -2.076,
+    1.955,
+    0.339
+   ],
+   "lq": [
+    0.0013,
+    -0.0047,
+    0.2832,
+    0.9591
+   ],
+   "lt": [
+    227.666,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerA_3_029_36",
+   "parent": "MountainDragon_WingL_FingerA_2_028_35",
+   "w": [
+    -2.299,
+    1.718,
+    1.843
+   ],
+   "lq": [
+    0.0009,
+    -0.0041,
+    0.3288,
+    0.9444
+   ],
+   "lt": [
+    240.202,
+    -0.008,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerB_1_030_37",
+   "parent": "MountainDragon_WingL_Hand_026_33",
+   "w": [
+    -1.327,
+    1.547,
+    -0.675
+   ],
+   "lq": [
+    -0.039,
+    0.0214,
+    0.7036,
+    0.7092
+   ],
+   "lt": [
+    64.189,
+    14.514,
+    2.568
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerB_2_031_38",
+   "parent": "MountainDragon_WingL_FingerB_1_030_37",
+   "w": [
+    -1.556,
+    1.505,
+    0.335
+   ],
+   "lq": [
+    0.0003,
+    -0.0012,
+    0.2221,
+    0.975
+   ],
+   "lt": [
+    161.772,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerB_3_032_39",
+   "parent": "MountainDragon_WingL_FingerB_2_031_38",
+   "w": [
+    -1.585,
+    1.013,
+    1.362
+   ],
+   "lq": [
+    0.0008,
+    -0.0003,
+    0.289,
+    0.9573
+   ],
+   "lt": [
+    177.84,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerC_1_00_40",
+   "parent": "MountainDragon_WingL_Hand_026_33",
+   "w": [
+    -1.213,
+    1.428,
+    -0.522
+   ],
+   "lq": [
+    0.067,
+    0.0112,
+    0.7715,
+    0.6326
+   ],
+   "lt": [
+    38.702,
+    35.873,
+    13.913
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerC_2_033_41",
+   "parent": "MountainDragon_WingL_FingerC_1_00_40",
+   "w": [
+    -1.196,
+    1.317,
+    0.223
+   ],
+   "lq": [
+    0.0009,
+    -0.0041,
+    0.2356,
+    0.9718
+   ],
+   "lt": [
+    117.666,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon_WingL_FingerC_3_034_42",
+   "parent": "MountainDragon_WingL_FingerC_2_033_41",
+   "w": [
+    -0.989,
+    0.925,
+    0.852
+   ],
+   "lq": [
+    0,
+    -0.002,
+    0.1746,
+    0.9846
+   ],
+   "lt": [
+    120.202,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Clavicle_035_43",
+   "parent": "MountainDragon__Spine1_05_12",
+   "w": [
+    -0.407,
+    0.348,
+    -1.494
+   ],
+   "lq": [
+    -0.5155,
+    -0.2001,
+    0.8237,
+    0.1257
+   ],
+   "lt": [
+    111.77,
+    -9.289,
+    -10.783
+   ]
+  },
+  {
+   "name": "MountainDragon__R_UpperArm_036_44",
+   "parent": "MountainDragon__R_Clavicle_035_43",
+   "w": [
+    0.036,
+    0.104,
+    -1.534
+   ],
+   "lq": [
+    0.399,
+    -0.3005,
+    -0.0618,
+    0.8641
+   ],
+   "lt": [
+    79.301,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Forearm_037_45",
+   "parent": "MountainDragon__R_UpperArm_036_44",
+   "w": [
+    0.417,
+    -0.539,
+    -1.339
+   ],
+   "lq": [
+    0,
+    0,
+    -0.5528,
+    0.8333
+   ],
+   "lt": [
+    120.479,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Hand_038_46",
+   "parent": "MountainDragon__R_Forearm_037_45",
+   "w": [
+    0.465,
+    -0.956,
+    -1.823
+   ],
+   "lq": [
+    0.2948,
+    0.1512,
+    -0.3003,
+    0.8945
+   ],
+   "lt": [
+    99.964,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger0_039_47",
+   "parent": "MountainDragon__R_Hand_038_46",
+   "w": [
+    0.32,
+    -1.022,
+    -1.957
+   ],
+   "lq": [
+    -0.2063,
+    -0.5302,
+    -0.0995,
+    0.8164
+   ],
+   "lt": [
+    15.797,
+    9.717,
+    26.569
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger01_040_48",
+   "parent": "MountainDragon__R_Finger0_039_47",
+   "w": [
+    0.23,
+    -1.03,
+    -2.025
+   ],
+   "lq": [
+    0,
+    0,
+    0.0298,
+    0.9996
+   ],
+   "lt": [
+    17.71,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger1_041_49",
+   "parent": "MountainDragon__R_Hand_038_46",
+   "w": [
+    0.407,
+    -0.935,
+    -2.121
+   ],
+   "lq": [
+    -0.0332,
+    -0.1479,
+    -0.1186,
+    0.9813
+   ],
+   "lt": [
+    43.33,
+    -4.675,
+    18.911
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger11_042_50",
+   "parent": "MountainDragon__R_Finger1_041_49",
+   "w": [
+    0.395,
+    -0.909,
+    -2.254
+   ],
+   "lq": [
+    0,
+    0,
+    0.0179,
+    0.9998
+   ],
+   "lt": [
+    21.157,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger2_043_51",
+   "parent": "MountainDragon__R_Hand_038_46",
+   "w": [
+    0.522,
+    -0.939,
+    -2.108
+   ],
+   "lq": [
+    0.0212,
+    0.004,
+    -0.0964,
+    0.9951
+   ],
+   "lt": [
+    45.314,
+    -4.016,
+    0.882
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger21_044_52",
+   "parent": "MountainDragon__R_Finger2_043_51",
+   "w": [
+    0.554,
+    -0.917,
+    -2.242
+   ],
+   "lq": [
+    0,
+    0,
+    0.0243,
+    0.9997
+   ],
+   "lt": [
+    21.7,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger3_045_53",
+   "parent": "MountainDragon__R_Hand_038_46",
+   "w": [
+    0.621,
+    -0.974,
+    -2.056
+   ],
+   "lq": [
+    0.1449,
+    0.1867,
+    -0.0667,
+    0.9694
+   ],
+   "lt": [
+    40.837,
+    1.636,
+    -15.917
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Finger31_046_54",
+   "parent": "MountainDragon__R_Finger3_045_53",
+   "w": [
+    0.69,
+    -0.968,
+    -2.155
+   ],
+   "lq": [
+    0,
+    0,
+    0.0105,
+    0.9999
+   ],
+   "lt": [
+    18.875,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Clavicle_047_55",
+   "parent": "MountainDragon__Spine1_05_12",
+   "w": [
+    -0.54,
+    0.332,
+    -1.457
+   ],
+   "lq": [
+    0.5155,
+    0.2001,
+    0.8237,
+    0.1257
+   ],
+   "lt": [
+    111.77,
+    -9.289,
+    10.783
+   ]
+  },
+  {
+   "name": "MountainDragon__L_UpperArm_048_56",
+   "parent": "MountainDragon__L_Clavicle_047_55",
+   "w": [
+    -0.874,
+    -0.01,
+    -1.284
+   ],
+   "lq": [
+    -0.4087,
+    0.2936,
+    -0.0392,
+    0.8633
+   ],
+   "lt": [
+    79.301,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Forearm_049_57",
+   "parent": "MountainDragon__L_UpperArm_048_56",
+   "w": [
+    -0.962,
+    -0.696,
+    -0.942
+   ],
+   "lq": [
+    0,
+    0,
+    -0.5683,
+    0.8228
+   ],
+   "lt": [
+    120.479,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Hand_050_58",
+   "parent": "MountainDragon__L_Forearm_049_57",
+   "w": [
+    -1.174,
+    -1.132,
+    -1.36
+   ],
+   "lq": [
+    -0.2963,
+    -0.1517,
+    -0.2919,
+    0.8967
+   ],
+   "lt": [
+    99.963,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger0_051_59",
+   "parent": "MountainDragon__L_Hand_050_58",
+   "w": [
+    -1.11,
+    -1.176,
+    -1.552
+   ],
+   "lq": [
+    0.2063,
+    0.5302,
+    -0.0995,
+    0.8164
+   ],
+   "lt": [
+    15.797,
+    9.717,
+    -26.569
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger01_052_60",
+   "parent": "MountainDragon__L_Finger0_051_59",
+   "w": [
+    -1.069,
+    -1.17,
+    -1.658
+   ],
+   "lq": [
+    0,
+    0,
+    0.0298,
+    0.9996
+   ],
+   "lt": [
+    17.71,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger1_053_61",
+   "parent": "MountainDragon__L_Hand_050_58",
+   "w": [
+    -1.285,
+    -1.117,
+    -1.643
+   ],
+   "lq": [
+    0.0332,
+    0.1479,
+    -0.1186,
+    0.9813
+   ],
+   "lt": [
+    43.33,
+    -4.675,
+    -18.911
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger11_054_62",
+   "parent": "MountainDragon__L_Finger1_053_61",
+   "w": [
+    -1.348,
+    -1.097,
+    -1.761
+   ],
+   "lq": [
+    0,
+    0,
+    0.0179,
+    0.9998
+   ],
+   "lt": [
+    21.157,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger2_055_63",
+   "parent": "MountainDragon__L_Hand_050_58",
+   "w": [
+    -1.373,
+    -1.143,
+    -1.572
+   ],
+   "lq": [
+    -0.0212,
+    -0.004,
+    -0.0964,
+    0.9951
+   ],
+   "lt": [
+    45.314,
+    -4.016,
+    -0.882
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger21_056_64",
+   "parent": "MountainDragon__L_Finger2_055_63",
+   "w": [
+    -1.473,
+    -1.135,
+    -1.669
+   ],
+   "lq": [
+    0,
+    0,
+    0.0243,
+    0.9997
+   ],
+   "lt": [
+    21.7,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger3_057_65",
+   "parent": "MountainDragon__L_Hand_050_58",
+   "w": [
+    -1.421,
+    -1.194,
+    -1.478
+   ],
+   "lq": [
+    -0.1449,
+    -0.1867,
+    -0.0667,
+    0.9694
+   ],
+   "lt": [
+    40.837,
+    1.636,
+    15.917
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Finger31_058_66",
+   "parent": "MountainDragon__L_Finger3_057_65",
+   "w": [
+    -1.531,
+    -1.208,
+    -1.527
+   ],
+   "lq": [
+    0,
+    0,
+    0.0105,
+    0.9999
+   ],
+   "lt": [
+    18.875,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Thigh_059_67",
+   "parent": "MountainDragon__Pelvis_03_10",
+   "w": [
+    0.416,
+    -0.446,
+    -0.066
+   ],
+   "lq": [
+    0.7571,
+    0.609,
+    -0.1328,
+    0.1957
+   ],
+   "lt": [
+    0,
+    0,
+    -60.336
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Calf_060_68",
+   "parent": "MountainDragon__R_Thigh_059_67",
+   "w": [
+    0.662,
+    -0.887,
+    -0.729
+   ],
+   "lq": [
+    0,
+    0,
+    -0.7765,
+    0.6302
+   ],
+   "lt": [
+    130.114,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_HorseLink_061_69",
+   "parent": "MountainDragon__R_Calf_060_68",
+   "w": [
+    0.844,
+    -1.237,
+    -0.272
+   ],
+   "lq": [
+    0,
+    0,
+    0.7197,
+    0.6943
+   ],
+   "lt": [
+    94.333,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Foot_062_70",
+   "parent": "MountainDragon__R_HorseLink_061_69",
+   "w": [
+    0.969,
+    -1.463,
+    -0.511
+   ],
+   "lq": [
+    0.0555,
+    0.2207,
+    -0.1904,
+    0.955
+   ],
+   "lt": [
+    54.914,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe0_063_71",
+   "parent": "MountainDragon__R_Foot_062_70",
+   "w": [
+    1.108,
+    -1.516,
+    -0.853
+   ],
+   "lq": [
+    0.1212,
+    -0.1212,
+    0.6967,
+    0.6967
+   ],
+   "lt": [
+    25.273,
+    44.524,
+    27.665
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe01_064_72",
+   "parent": "MountainDragon__R_Toe0_063_71",
+   "w": [
+    1.138,
+    -1.47,
+    -0.987
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    22.503,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe1_065_73",
+   "parent": "MountainDragon__R_Foot_062_70",
+   "w": [
+    0.953,
+    -1.53,
+    -0.841
+   ],
+   "lq": [
+    0.0079,
+    -0.0079,
+    0.7071,
+    0.7071
+   ],
+   "lt": [
+    26.437,
+    45.218,
+    3.369
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe11_066_74",
+   "parent": "MountainDragon__R_Toe1_065_73",
+   "w": [
+    0.933,
+    -1.47,
+    -1.017
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    29.197,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe2_067_75",
+   "parent": "MountainDragon__R_Foot_062_70",
+   "w": [
+    0.836,
+    -1.505,
+    -0.815
+   ],
+   "lq": [
+    -0.1254,
+    0.1254,
+    0.6959,
+    0.6959
+   ],
+   "lt": [
+    21.321,
+    45.156,
+    -15.053
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe21_068_76",
+   "parent": "MountainDragon__R_Toe2_067_75",
+   "w": [
+    0.756,
+    -1.458,
+    -0.957
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    26.466,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe3_069_77",
+   "parent": "MountainDragon__R_Foot_062_70",
+   "w": [
+    0.787,
+    -1.586,
+    -0.684
+   ],
+   "lq": [
+    -0.4064,
+    0.3469,
+    0.5247,
+    0.6627
+   ],
+   "lt": [
+    26.612,
+    22.944,
+    -25.828
+   ]
+  },
+  {
+   "name": "MountainDragon__R_Toe31_070_78",
+   "parent": "MountainDragon__R_Toe3_069_77",
+   "w": [
+    0.707,
+    -1.596,
+    -0.714
+   ],
+   "lq": [
+    0,
+    0,
+    0.0839,
+    0.9965
+   ],
+   "lt": [
+    13.359,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Thigh_071_79",
+   "parent": "MountainDragon__Pelvis_03_10",
+   "w": [
+    -0.327,
+    -0.518,
+    0.134
+   ],
+   "lq": [
+    0.7489,
+    0.6194,
+    0.147,
+    -0.1843
+   ],
+   "lt": [
+    0,
+    0,
+    60.336
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Calf_072_80",
+   "parent": "MountainDragon__L_Thigh_071_79",
+   "w": [
+    -0.786,
+    -1.047,
+    -0.319
+   ],
+   "lq": [
+    0,
+    0,
+    -0.7944,
+    0.6074
+   ],
+   "lt": [
+    130.114,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_HorseLink_073_81",
+   "parent": "MountainDragon__L_Calf_072_80",
+   "w": [
+    -0.609,
+    -1.364,
+    0.164
+   ],
+   "lq": [
+    0,
+    0,
+    0.746,
+    0.6659
+   ],
+   "lt": [
+    94.333,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Foot_074_82",
+   "parent": "MountainDragon__L_HorseLink_073_81",
+   "w": [
+    -0.792,
+    -1.623,
+    0.012
+   ],
+   "lq": [
+    -0.0555,
+    -0.2206,
+    -0.1904,
+    0.955
+   ],
+   "lt": [
+    54.914,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe0_075_83",
+   "parent": "MountainDragon__L_Foot_074_82",
+   "w": [
+    -1.074,
+    -1.721,
+    -0.211
+   ],
+   "lq": [
+    -0.1212,
+    0.1212,
+    0.6967,
+    0.6967
+   ],
+   "lt": [
+    25.273,
+    44.524,
+    -27.664
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe01_076_84",
+   "parent": "MountainDragon__L_Toe0_075_83",
+   "w": [
+    -1.177,
+    -1.69,
+    -0.307
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    22.503,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe1_077_85",
+   "parent": "MountainDragon__L_Foot_074_82",
+   "w": [
+    -0.936,
+    -1.704,
+    -0.281
+   ],
+   "lq": [
+    -0.0079,
+    0.0079,
+    0.7071,
+    0.7071
+   ],
+   "lt": [
+    26.437,
+    45.218,
+    -3.369
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe11_078_86",
+   "parent": "MountainDragon__L_Toe1_077_85",
+   "w": [
+    -1.022,
+    -1.651,
+    -0.439
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    29.197,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe2_079_87",
+   "parent": "MountainDragon__L_Foot_074_82",
+   "w": [
+    -0.83,
+    -1.655,
+    -0.319
+   ],
+   "lq": [
+    0.1254,
+    -0.1254,
+    0.6959,
+    0.6959
+   ],
+   "lt": [
+    21.321,
+    45.156,
+    15.053
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe21_080_88",
+   "parent": "MountainDragon__L_Toe2_079_87",
+   "w": [
+    -0.847,
+    -1.601,
+    -0.479
+   ],
+   "lq": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "lt": [
+    26.466,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe3_081_89",
+   "parent": "MountainDragon__L_Foot_074_82",
+   "w": [
+    -0.706,
+    -1.717,
+    -0.237
+   ],
+   "lq": [
+    0.4064,
+    -0.3469,
+    0.5247,
+    0.6627
+   ],
+   "lt": [
+    26.612,
+    22.944,
+    25.828
+   ]
+  },
+  {
+   "name": "MountainDragon__L_Toe31_082_90",
+   "parent": "MountainDragon__L_Toe3_081_89",
+   "w": [
+    -0.653,
+    -1.713,
+    -0.304
+   ],
+   "lq": [
+    0,
+    0,
+    0.0839,
+    0.9965
+   ],
+   "lt": [
+    13.359,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail_083_91",
+   "parent": "MountainDragon__Pelvis_03_10",
+   "w": [
+    0.188,
+    -0.663,
+    0.475
+   ],
+   "lq": [
+    0.0003,
+    0,
+    0.9901,
+    0.1405
+   ],
+   "lt": [
+    -75.205,
+    -19.434,
+    -1.228
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail1_084_92",
+   "parent": "MountainDragon__Tail_083_91",
+   "w": [
+    0.351,
+    -1.22,
+    0.88
+   ],
+   "lq": [
+    0,
+    -0.0003,
+    0.0098,
+    1
+   ],
+   "lt": [
+    110.591,
+    -0.088,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail2_085_93",
+   "parent": "MountainDragon__Tail1_084_92",
+   "w": [
+    0.516,
+    -1.772,
+    1.299
+   ],
+   "lq": [
+    0,
+    -0.0001,
+    0.0376,
+    0.9993
+   ],
+   "lt": [
+    111.064,
+    -0.048,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail3_086_94",
+   "parent": "MountainDragon__Tail2_085_93",
+   "w": [
+    0.61,
+    -2.053,
+    1.549
+   ],
+   "lq": [
+    0,
+    0.0003,
+    0.0591,
+    0.9983
+   ],
+   "lt": [
+    60.544,
+    -0.051,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail4_087_95",
+   "parent": "MountainDragon__Tail3_086_94",
+   "w": [
+    0.716,
+    -2.32,
+    1.85
+   ],
+   "lq": [
+    0,
+    0.001,
+    0.0675,
+    0.9977
+   ],
+   "lt": [
+    64.969,
+    -0.046,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail5_088_96",
+   "parent": "MountainDragon__Tail4_087_95",
+   "w": [
+    0.816,
+    -2.517,
+    2.148
+   ],
+   "lq": [
+    0,
+    0.0018,
+    0.0349,
+    0.9994
+   ],
+   "lt": [
+    57.83,
+    -0.048,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail6_089_97",
+   "parent": "MountainDragon__Tail5_088_96",
+   "w": [
+    0.923,
+    -2.7,
+    2.474
+   ],
+   "lq": [
+    0,
+    0.0031,
+    0.0423,
+    0.9991
+   ],
+   "lt": [
+    60.768,
+    -0.046,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail7_090_98",
+   "parent": "MountainDragon__Tail6_089_97",
+   "w": [
+    1.03,
+    -2.848,
+    2.801
+   ],
+   "lq": [
+    0,
+    0.0044,
+    0.0268,
+    0.9996
+   ],
+   "lt": [
+    58.381,
+    -0.044,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail8_091_99",
+   "parent": "MountainDragon__Tail7_090_98",
+   "w": [
+    1.134,
+    -2.971,
+    3.118
+   ],
+   "lq": [
+    0.0001,
+    0.0055,
+    0.0163,
+    0.9999
+   ],
+   "lt": [
+    55.569,
+    -0.053,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail9_092_100",
+   "parent": "MountainDragon__Tail8_091_99",
+   "w": [
+    1.263,
+    -3.103,
+    3.498
+   ],
+   "lq": [
+    0,
+    0.0069,
+    0.0305,
+    0.9995
+   ],
+   "lt": [
+    65.951,
+    -0.058,
+    0
+   ]
+  },
+  {
+   "name": "MountainDragon__Tail10_093_101",
+   "parent": "MountainDragon__Tail9_092_100",
+   "w": [
+    1.41,
+    -3.221,
+    3.924
+   ],
+   "lq": [
+    0.0001,
+    0.005,
+    0.0292,
+    0.9996
+   ],
+   "lt": [
+    72.737,
+    -0.066,
+    0
+   ]
+  }
+ ],
+ "rootName": "",
+ "rootWorld": [
+  0,
+  0,
+  0
+ ],
+ "rootScale": 1
+}

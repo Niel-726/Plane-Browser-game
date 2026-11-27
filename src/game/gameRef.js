@@ -1,0 +1,119 @@
+import * as THREE from 'three'
+
+export const gameRef = {
+  planeGroup: null,
+  planePos: new THREE.Vector3(0, 160, 320),
+  planeQuaternion: new THREE.Quaternion(),
+  forward: new THREE.Vector3(0, 0, -1),
+  // Centre of the city district for the current mission (the arena and the
+  // radar are centred on it, and it moves to a different side of the island
+  // for every mission).
+  cityCenter: new THREE.Vector3(0, 0, 0),
+  aimTargetId: null,
+  aimTargetPos: null,
+  aimTargetScale: 1,
+  keys: { KeyW: false, KeyS: false, KeyA: false, KeyD: false, KeyQ: false, KeyE: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, ShiftLeft: false },
+  // Skyfang-style: mouse aim + steer (click once to take control), free reticle
+  reticleX: 0,
+  reticleY: 0,
+  mouseControl: false,
+  firing: false, // LMB held
+  precision: false, // RMB held — precision aim
+  rocketRequested: false, // F key
+  recenterRequested: false, // R key
+  evasiveRequested: 0, // -1 Q, +1 E
+  evasiveCd: 0,
+  evasiveTime: 0,
+  throttle: 0.65,
+  boost: 100,
+  boosting: false,
+  rocketCd: 0,
+  buildings: [],
+  farBuildings: [],
+  farCityGrid: null,
+  farGrid: null,
+  crashFlash: 0,
+  shakeTime: 0,
+  lasers: [],
+  fireballs: [],
+  fireballVersion: 0,
+  dragons: [],
+  particles: [],
+  spawned: 0,
+  kills: 0,
+  spawnTimer: 0,
+  fireCooldown: 0,
+  // Gun heat bank (see weapons.js): sustained fire overheats and locks the guns.
+  gunHeat: 0,
+  gunOverheated: false,
+  overheatMsgT: 0,
+  crashCooldown: 0,
+  collisionCooldown: 0,
+  nextId: 1,
+  timeElapsed: 0,
+  frameMs: 16,
+  bossPhase: 1,
+  lastBossPhase: 1,
+  outOfBounds: false,
+  airspeed: 0,
+  altitude: 0,
+}
+
+// QA/debug handle: lets puppeteer diagnostics sample live dragon/plane positions
+if (typeof window !== 'undefined') window.__game = gameRef
+
+export function resetGameRef(spawn = null) {
+  if (spawn) {
+    gameRef.planePos.set(spawn.x, spawn.y, spawn.z)
+    if (spawn.yaw !== undefined) {
+      // Face the city: forward is local -Z rotated by the spawn yaw.
+      gameRef.forward.set(-Math.sin(spawn.yaw), 0, -Math.cos(spawn.yaw))
+      gameRef.planeQuaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), spawn.yaw)
+    }
+    gameRef.altitude = Math.round(spawn.y * 12)
+    gameRef.airspeed = 135
+  } else {
+    gameRef.planePos.set(0, 160, 320)
+    gameRef.planeQuaternion.identity()
+    gameRef.forward.set(0, 0, -1)
+    gameRef.altitude = 1920
+    gameRef.airspeed = 135
+  }
+  gameRef.lasers = []
+  gameRef.fireballs = []
+  gameRef.fireballVersion = 0
+  gameRef.dragons = []
+  gameRef.particles = []
+  gameRef.spawned = 0
+  gameRef.kills = 0
+  gameRef.spawnTimer = 0
+  gameRef.fireCooldown = 0
+  gameRef.gunHeat = 0
+  gameRef.gunOverheated = false
+  gameRef.overheatMsgT = 0
+  gameRef.crashCooldown = 0
+  gameRef.collisionCooldown = 0
+  gameRef.timeElapsed = 0
+  gameRef.throttle = 0.65
+  gameRef.boost = 100
+  gameRef.rocketCd = 0
+  gameRef.reticleX = 0
+  gameRef.reticleY = 0
+  gameRef.mouseControl = false
+  gameRef.firing = false
+  gameRef.precision = false
+  gameRef.rocketRequested = false
+  gameRef.recenterRequested = false
+  gameRef.evasiveRequested = 0
+  gameRef.evasiveCd = 0
+  gameRef.evasiveTime = 0
+  gameRef.aimTargetId = null
+  gameRef.aimTargetPos = null
+  gameRef.aimTargetScale = 1
+  gameRef.bossPhase = 1
+  gameRef.lastBossPhase = 1
+  gameRef.keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false, KeyQ: false, KeyE: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, ShiftLeft: false }
+  gameRef.buildings.forEach((b) => {
+    b.burning = false; b.burnTimer = 0; b.burnMax = 0; b.igniterId = null; b.rubble = false
+  })
+}

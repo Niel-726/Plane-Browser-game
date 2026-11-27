@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.local
+
+# Test / tooling output
+coverage/
+.vitest/
+*.log
+
+# Agent session state (ephemeral)
+production/session-state/
+production/session-logs/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# The upstream studio template clone is a tool, not project source
+opencode-game-studio/
+
+# Unity generated folders (regenerated locally; never commit)
+UnityCityDestruction/[Ll]ibrary/
+UnityCityDestruction/[Tt]emp/
+UnityCityDestruction/[Oo]bj/
+UnityCityDestruction/[Bb]uild/
+UnityCityDestruction/[Ll]ogs/
+UnityCityDestruction/[Uu]ser[Ss]ettings/
+UnityCityDestruction/.vs/
+UnityCityDestruction/[Mm]emoryCaptures/
+UnityCityDestruction/[Rr]ecordings/

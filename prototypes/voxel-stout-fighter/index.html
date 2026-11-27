@@ -1,0 +1,516 @@
+<!--
+  PROTOTYPE - NOT FOR PRODUCTION
+  Question: Does an ultra-dense micro-voxel WWII fighter still read as the player
+            aircraft at gameplay scale (48-256 px) against #87b5e5 sky and the cyan
+            HUD, and is the silhouette carried by shape rather than colour?
+  Date: 2026-11-23
+  Note: The image-generation route for this concept failed (no image credits), so
+        the plane is built procedurally from voxels instead of rendered from a
+        prompt. That makes the in-engine question testable and measurable.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PROTOTYPE — Voxel Stout legibility test</title>
+<style>
+  :root {
+    --sky: #87b5e5;
+    --panel: rgba(2, 6, 23, 0.9);
+    --cyan: #22d3ee;
+    --amber: #fbbf24;
+    --lime: #a3e635;
+    --ink: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #0b1220; color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px; line-height: 1.45;
+  }
+  .proto-banner {
+    background: repeating-linear-gradient(45deg, #7c2d12, #7c2d12 12px, #9a3412 12px, #9a3412 24px);
+    color: #fff; font-weight: 800; letter-spacing: .08em; font-size: 12px;
+    padding: 8px 16px; text-transform: uppercase;
+  }
+  header { padding: 20px 24px 8px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 4px; text-transform: uppercase; letter-spacing: .06em; color: var(--cyan); }
+  h3 { font-size: 13px; margin: 0 0 10px; color: #94a3b8; font-weight: 600; }
+  .q { color: #cbd5e1; max-width: 80ch; }
+  section { padding: 18px 24px 26px; border-top: 1px solid #1e293b; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+  .tile { text-align: center; }
+  .stage { background: var(--sky); display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
+  .tile small { display: block; margin-top: 6px; color: #94a3b8; font-size: 11px; }
+  .tile b { font-variant-numeric: tabular-nums; color: #e2e8f0; }
+
+  .mock-wrap { max-width: 960px; }
+  .mock {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px;
+    overflow: hidden; box-shadow: 0 18px 40px rgba(0,0,0,.45);
+  }
+  .mock canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .crosshair { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; transform: translate(-50%,-50%); }
+  .crosshair i { position: absolute; background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+  .crosshair i:nth-child(1) { left: 50%; top: 0; width: 2px; height: 14px; transform: translateX(-50%); }
+  .crosshair i:nth-child(2) { left: 50%; bottom: 0; width: 2px; height: 14px; transform: translateX(-50%); }
+  .crosshair i:nth-child(3) { top: 50%; left: 0; height: 2px; width: 14px; transform: translateY(-50%); }
+  .crosshair i:nth-child(4) { top: 50%; right: 0; height: 2px; width: 14px; transform: translateY(-50%); }
+  .crosshair i:nth-child(5) { left: 50%; top: 50%; width: 8px; height: 8px; border: 2px solid var(--lime); background: rgba(163,230,53,.35); border-radius: 50%; transform: translate(-50%,-50%); }
+  .hud-panel { position: absolute; background: var(--panel); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 10px; }
+  .hud-tl { top: 10px; left: 10px; min-width: 176px; }
+  .hud-top { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; }
+  .hud-tr { top: 10px; right: 10px; width: 186px; }
+  .label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+  .bar { height: 8px; border-radius: 99px; background: #1e293b; overflow: hidden; margin-top: 3px; }
+  .bar > span { display: block; height: 100%; border-radius: 99px; }
+  .cyan { background: var(--cyan); } .amber { background: var(--amber); } .lime { background: var(--lime); }
+  .stat { display: flex; justify-content: space-between; font-size: 11px; color: #cbd5e1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat b { color: #fff; }
+
+  .zoom { display: flex; gap: 12px; flex-wrap: wrap; }
+  .zoom figure { margin: 0; background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 8px; }
+  .zoom canvas { display: block; image-rendering: pixelated; }
+  .zoom figcaption { font-size: 11px; color: #94a3b8; margin-top: 6px; max-width: 340px; }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .sw { width: 118px; border-radius: 8px; overflow: hidden; border: 1px solid #1e293b; }
+  .sw div { height: 52px; }
+  .sw p { margin: 0; padding: 6px 8px; font-size: 11px; color: #cbd5e1; background: #0f172a; font-variant-numeric: tabular-nums; }
+
+  table { border-collapse: collapse; width: 100%; max-width: 980px; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #1e293b; }
+  th { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .pass { color: #86efac; font-weight: 700; }
+  .warn { color: #fcd34d; font-weight: 700; }
+  .fail { color: #fca5a5; font-weight: 700; }
+
+  .checklist label { display: block; padding: 6px 0; font-size: 13px; color: #cbd5e1; }
+  .checklist input { margin-right: 8px; accent-color: var(--cyan); }
+  .note { color: #94a3b8; font-size: 12px; max-width: 84ch; }
+  code { background: #111c2e; padding: 1px 5px; border-radius: 4px; font-size: 12px; color: #bae6fd; }
+</style>
+</head>
+<body>
+
+<div class="proto-banner">Prototype — not for production — 2026-11-23</div>
+
+<header>
+  <h1>Voxel Stout — gameplay-scale legibility test</h1>
+  <p class="q">
+    <b>Question:</b> does a micro-voxel WWII fighter read as the player's aircraft at the pixel
+    sizes it actually occupies on screen, against the real sky <code>#87b5e5</code> and under the
+    real HUD? The plane below is built from ~1.9k voxels, not a painted render, so the result is
+    measured rather than judged from a beauty shot.
+  </p>
+</header>
+
+<section>
+  <h2>1 · Scale ladder</h2>
+  <h3>Identical render, downscaled to on-screen sizes. This is the decisive test.</h3>
+  <div class="row" id="ladder"></div>
+  <p class="note">
+    48–72 px = plane at distance / approaching · 96–128 px = mid · 160–200 px = close pass ·
+    256+ px = hangar preview.
+  </p>
+</section>
+
+<section>
+  <h2>2 · In-scene mock</h2>
+  <h3>16:9 frame · sky gradient · production HUD colours · plane at ~19% width.</h3>
+  <div class="mock-wrap">
+    <div class="mock" id="mock">
+      <canvas id="mockPlane"></canvas>
+      <div class="crosshair"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="hud-panel hud-tl">
+        <div class="label">Airframe</div>
+        <div class="stat"><span>Health</span><b>100 / 100</b></div>
+        <div class="bar"><span class="cyan" style="width:100%"></span></div>
+        <div class="stat"><span>Throttle 65%</span><span>Boost 100%</span></div>
+        <div class="bar"><span class="amber" style="width:100%"></span></div>
+      </div>
+      <div class="hud-panel hud-top">
+        <div class="label">Wave 3 / 5</div>
+        <div style="font-size:14px;font-weight:800">02:14</div>
+      </div>
+      <div class="hud-panel hud-tr">
+        <div class="label">City Life</div>
+        <div class="stat"><span>Structures</span><b>12 / 14</b></div>
+        <div class="bar" style="height:14px"><span class="lime" style="width:86%"></span></div>
+        <div class="stat"><span>Dragons</span><b>4</b></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">
+    Checks: does cobalt separate from the blue sky? Do cyan thrusters read as HUD furniture?
+    Does the white stripe survive?
+  </p>
+</section>
+
+<section>
+  <h2>3 · What 48 / 64 px actually look like</h2>
+  <h3>Nearest-neighbour 6× blow-up of the real output — no smoothing to hide behind.</h3>
+  <div class="zoom" id="zoom"></div>
+</section>
+
+<section>
+  <h2>4 · Measured density</h2>
+  <h3>Computed from the rendered pixels, not estimated.</h3>
+  <table id="density">
+    <thead>
+      <tr><th>Size</th><th>Silhouette coverage</th><th>Distinct colours</th><th>White stripe px</th><th>Edge energy</th><th>Verdict</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <p class="note">
+    Coverage = opaque pixels ÷ frame. Distinct colours after 5-bit quantisation. White stripe px =
+    pixels with all channels &gt; 200. Edge energy = mean horizontal luma delta across the subject;
+    high values at small sizes mean voxel shimmer.
+  </p>
+</section>
+
+<section>
+  <h2>5 · Palette against HUD</h2>
+  <div class="swatches">
+    <div class="sw"><div style="background:#2257c9"></div><p>cobalt fuselage<br>#2257c9</p></div>
+    <div class="sw"><div style="background:#c02626"></div><p>crimson cowling<br>#c02626</p></div>
+    <div class="sw"><div style="background:#f1f5f9"></div><p>wing stripe<br>#f1f5f9</p></div>
+    <div class="sw"><div style="background:#22d3ee"></div><p>HUD cyan / thrusters<br>#22d3ee</p></div>
+    <div class="sw"><div style="background:#fbbf24"></div><p>HUD amber (boost)<br>#fbbf24</p></div>
+    <div class="sw"><div style="background:#a3e635"></div><p>HUD lime (crosshair)<br>#a3e635</p></div>
+    <div class="sw"><div style="background:#87b5e5"></div><p>scene sky<br>#87b5e5</p></div>
+  </div>
+  <p class="note">Cyan thrusters sit in the same hue family as every HUD accent. Cobalt fuselage shares hue with the sky.</p>
+</section>
+
+<section>
+  <h2>6 · Observer checklist</h2>
+  <div class="checklist">
+    <label><input type="checkbox"> Silhouette identifies as a single-engine fighter at 64 px</label>
+    <label><input type="checkbox"> Still identifiable at 48 px</label>
+    <label><input type="checkbox"> Plane separates from <code>#87b5e5</code> without relying on colour</label>
+    <label><input type="checkbox"> Cyan thrusters do not read as HUD elements</label>
+    <label><input type="checkbox"> No shimmering voxel noise during downscale</label>
+    <label><input type="checkbox"> White wing stripes survive at gameplay size</label>
+  </div>
+</section>
+
+<script>
+/* ---------- voxel model ---------- */
+const COBALT = '#2257c9', COBALT_D = '#1b47a8', CRIMSON = '#c02626',
+      WHITE = '#f1f5f9', CANOPY = '#0f7488', GUN = '#334155',
+      CYAN = '#22d3ee', DARK = '#0f172a';
+
+const vox = new Map();
+const key = (x, y, z) => x + ',' + y + ',' + z;
+const put = (x, y, z, c) => { vox.set(key(x, y, z), c); };
+
+function box(x0, x1, y0, y1, z0, z1, c) {
+  for (let x = x0; x <= x1; x++)
+    for (let y = y0; y <= y1; y++)
+      for (let z = z0; z <= z1; z++) put(x, y, z, c);
+}
+
+// Fuselage: elliptical body, tapered toward the tail.
+for (let z = -15; z <= 11; z++) {
+  const taper = z < -8 ? 1 - (-8 - z) * 0.07 : 1;
+  for (let x = -3; x <= 3; x++)
+    for (let y = 2; y <= 6; y++) {
+      const dx = x / (3.3 * taper), dy = (y - 4) / 2.0;
+      if (dx * dx + dy * dy <= 1) put(x, y, z, COBALT);
+    }
+}
+
+// Crimson nose cowling + spinner.
+for (let z = 11; z <= 15; z++)
+  for (let x = -3; x <= 3; x++)
+    for (let y = 2; y <= 6; y++) {
+      const dx = x / 2.9, dy = (y - 4) / 1.8;
+      if (dx * dx + dy * dy <= 1) put(x, y, z, CRIMSON);
+    }
+box(-1, 1, 3, 5, 16, 16, '#8f1d1d');
+
+// Wings: 2 voxels thick, swept tips, white identification stripe.
+for (let x = -25; x <= 25; x++) {
+  const ax = Math.abs(x);
+  if (ax > 24) continue;
+  const z0 = -1 + Math.floor(ax * 0.10);
+  const z1 = 4 - Math.floor(ax * 0.10);
+  const c = (ax >= 12 && ax <= 15) ? WHITE : (ax > 22 ? COBALT_D : COBALT);
+  for (let z = z0; z <= z1; z++) { put(x, 3, z, c); put(x, 4, z, c); }
+}
+// Wing-root fairing so the wing does not float off the body.
+for (let z = -1; z <= 4; z++) for (let y = 2; y <= 4; y++) put(0, y, z, COBALT_D);
+
+// Tailplane and fin.
+for (let x = -9; x <= 9; x++)
+  for (let z = -16; z <= -12; z++) put(x, 4, z, x > 6 || x < -6 ? COBALT_D : COBALT);
+for (let y = 5; y <= 9; y++)
+  for (let z = -16; z <= -13; z++) put(0, y, z, y === 7 ? WHITE : COBALT);
+
+// Tinted canopy.
+for (let z = 1; z <= 5; z++)
+  for (let x = -2; x <= 2; x++)
+    for (let y = 6; y <= 7; y++)
+      if (Math.abs(x) < 2 || z > 1) put(x, y, z, CANOPY);
+box(-1, 1, 8, 8, 2, 4, CANOPY);
+
+// Wing-mounted machine-gun barrels.
+for (const gx of [-7, 7]) for (let z = 5; z <= 12; z++) put(gx, 3, z, GUN);
+
+// Rear boost thrusters.
+for (const tx of [-2, 2]) for (let y = 3; y <= 4; y++) { put(tx, y, -17, CYAN); put(tx, y, -16, CYAN); }
+
+/* ---------- isometric projection ---------- */
+const AZ = Math.PI / 4;
+const EL = 35 * Math.PI / 180;
+const cosA = Math.cos(AZ), sinA = Math.sin(AZ), sinE = Math.sin(EL), cosE = Math.cos(EL);
+
+function project(x, y, z) {
+  return [(x - z) * cosA, (x + z) * sinA * sinE - y * cosE];
+}
+
+function hexToRgb(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function shade(rgb, f) {
+  return rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
+}
+function css(rgb, a) {
+  return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + (a === undefined ? 1 : a) + ')';
+}
+
+// Visible voxels only: any of the six neighbours missing.
+const surface = [];
+for (const [k, c] of vox) {
+  const [x, y, z] = k.split(',').map(Number);
+  if (!vox.has(key(x + 1, y, z)) || !vox.has(key(x - 1, y, z)) ||
+      !vox.has(key(x, y + 1, z)) || !vox.has(key(x, y - 1, z)) ||
+      !vox.has(key(x, y, z + 1)) || !vox.has(key(x, y, z - 1))) {
+    surface.push([x, y, z, c]);
+  }
+}
+
+const FACES = [
+  { n: 'top', f: 1.18, corners: (x, y, z) => [[x-.5,y+.5,z-.5],[x+.5,y+.5,z-.5],[x+.5,y+.5,z+.5],[x-.5,y+.5,z+.5]], dx: 0, dy: 1, dz: 0 },
+  { n: 'px',  f: 0.62, corners: (x, y, z) => [[x+.5,y-.5,z-.5],[x+.5,y-.5,z+.5],[x+.5,y+.5,z+.5],[x+.5,y+.5,z-.5]], dx: 1, dy: 0, dz: 0 },
+  { n: 'pz',  f: 0.82, corners: (x, y, z) => [[x-.5,y-.5,z+.5],[x+.5,y-.5,z+.5],[x+.5,y+.5,z+.5],[x-.5,y+.5,z+.5]], dx: 0, dy: 0, dz: 1 },
+];
+
+function buildFaces() {
+  const out = [];
+  for (const [x, y, z, color] of surface) {
+    const rgb = hexToRgb(color);
+    for (const face of FACES) {
+      if (vox.has(key(x + face.dx, y + face.dy, z + face.dz))) continue;
+      out.push({
+        pts: face.corners(x, y, z),
+        depth: x + y + z + (face.dx + face.dy + face.dz) * 0.35,
+        fill: css(shade(rgb, face.f)),
+      });
+    }
+  }
+  out.sort((a, b) => a.depth - b.depth);
+  return out;
+}
+const faces = buildFaces();
+
+function render(size, angleShift) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+
+  const shift = angleShift || 0;
+  const cosS = Math.cos(shift), sinS = Math.sin(shift);
+  const p = (x, y, z) => {
+    const rx = x * cosS - z * sinS, rz = x * sinS + z * cosS;
+    return project(rx, y, rz);
+  };
+
+  // Fit: project the occupied-voxel bounding box.
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [x, y, z] of surface) {
+    for (let dy = -0.5; dy <= 0.5; dy += 1) {
+      const [px, py] = p(x, y + dy, z);
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+  }
+  const pad = size * 0.07;
+  const scale = Math.min((size - pad * 2) / (maxX - minX), (size - pad * 2) / (maxY - minY));
+  const ox = size / 2 - ((minX + maxX) / 2) * scale;
+  const oy = size / 2 - ((minY + maxY) / 2) * scale;
+  const sx = ([px, py]) => [ox + px * scale, oy + py * scale];
+
+  // Prop-blur disc, behind the aircraft.
+  const [nx, ny] = sx(p(0, 4, 16));
+  const r = 0.62 * scale * 10 * 0.22;
+  const grad = ctx.createRadialGradient(nx, ny, 0, nx, ny, r);
+  grad.addColorStop(0, 'rgba(30,41,59,0.30)');
+  grad.addColorStop(0.75, 'rgba(71,85,105,0.16)');
+  grad.addColorStop(1, 'rgba(71,85,105,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(nx, ny, r, 0, Math.PI * 2); ctx.fill();
+
+  for (const face of faces) {
+    // Rotate the face's own points by the same angle shift.
+    const pts = face.pts.map(([x, y, z]) => sx(p(x, y, z)));
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = face.fill;
+    ctx.fill();
+    ctx.strokeStyle = face.fill;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  return c;
+}
+
+/* ---------- measurements ---------- */
+function measure(src, size) {
+  const t = document.createElement('canvas');
+  t.width = size; t.height = size;
+  const x = t.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, size, size);
+  const d = x.getImageData(0, 0, size, size).data;
+
+  let opaque = 0, white = 0;
+  const seen = new Set();
+  const luma = new Float32Array(size * size);
+  for (let i = 0, px = 0; i < d.length; i += 4, px++) {
+    const a = d[i + 3];
+    const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    luma[px] = l;
+    if (a > 32) {
+      opaque++;
+      if (d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200) white++;
+      seen.add(((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3));
+    }
+  }
+  let edge = 0, edgeN = 0;
+  for (let y = 0; y < size; y++)
+    for (let xx = 0; xx < size - 1; xx++) {
+      const i = y * size + xx;
+      if (d[i * 4 + 3] > 32 && d[(i + 1) * 4 + 3] > 32) { edge += Math.abs(luma[i] - luma[i + 1]); edgeN++; }
+    }
+  return {
+    size,
+    coverage: +(opaque / (size * size) * 100).toFixed(2),
+    colors: seen.size,
+    whitePx: white,
+    edge: +(edgeN ? edge / edgeN : 0).toFixed(4),
+    opaque,
+  };
+}
+
+/* ---------- build the page ---------- */
+const master = render(1024, 0);
+const ladderSizes = [48, 64, 96, 128, 180, 256];
+const ladder = document.getElementById('ladder');
+const metrics = [];
+
+function downscale(src, size, smooth) {
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = smooth;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, 0, 0, size, size);
+  return c;
+}
+
+for (const s of ladderSizes) {
+  const d = measure(master, s);
+  metrics.push(d);
+
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  const stage = document.createElement('div');
+  stage.className = 'stage';
+  stage.style.width = Math.max(s + 24, 96) + 'px';
+  stage.style.height = Math.max(s + 24, 96) + 'px';
+  const img = downscale(master, s, true);
+  img.style.width = s + 'px';
+  img.style.height = s + 'px';
+  stage.appendChild(img);
+  const cap = document.createElement('small');
+  const verdict = d.coverage < 6 ? 'fail' : d.coverage < 12 ? 'warn' : 'pass';
+  cap.innerHTML = '<b>' + s + ' px</b> · ' + d.coverage + '% cover · <span class="' + verdict + '">' + d.colors + ' colours</span>';
+  tile.appendChild(stage);
+  tile.appendChild(cap);
+  ladder.appendChild(tile);
+}
+
+// Zoom: the two smallest sizes, 6x nearest-neighbour.
+const zoom = document.getElementById('zoom');
+for (const s of [48, 64]) {
+  const fig = document.createElement('figure');
+  const z = downscale(master, s, true);
+  const big = document.createElement('canvas');
+  big.width = s * 6; big.height = s * 6;
+  const bx = big.getContext('2d');
+  bx.imageSmoothingEnabled = false;
+  bx.drawImage(z, 0, 0, s * 6, s * 6);
+  fig.appendChild(big);
+  const cap = document.createElement('figcaption');
+  cap.textContent = s + ' px actual size, 6× nearest-neighbour. Every voxel edge you see is a real edge at gameplay scale.';
+  fig.appendChild(cap);
+  zoom.appendChild(fig);
+}
+
+// Density table.
+const tbody = document.querySelector('#density tbody');
+for (const m of metrics) {
+  const tr = document.createElement('tr');
+  const colourVerdict = m.size <= 64 ? (m.colors >= 8 ? 'pass' : 'fail') : (m.colors >= 16 ? 'pass' : 'warn');
+  const stripeVerdict = m.whitePx >= 12 ? 'pass' : m.whitePx > 0 ? 'warn' : 'fail';
+  tr.innerHTML =
+    '<td class="num">' + m.size + ' px</td>' +
+    '<td class="num">' + m.coverage + '%</td>' +
+    '<td class="num ' + colourVerdict + '">' + m.colors + '</td>' +
+    '<td class="num ' + stripeVerdict + '">' + m.whitePx + '</td>' +
+    '<td class="num">' + m.edge + '</td>' +
+    '<td class="' + (m.coverage >= 6 ? 'pass' : 'fail') + '">' + (m.coverage >= 6 ? 'silhouette holds' : 'silhouette gone') + '</td>';
+  tbody.appendChild(tr);
+}
+
+// In-scene mock.
+(function drawMock() {
+  const holder = document.getElementById('mock');
+  const cv = document.getElementById('mockPlane');
+  const w = holder.clientWidth || 960, h = Math.round(w * 9 / 16);
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, '#6fa8dc'); g.addColorStop(0.55, '#87b5e5'); g.addColorStop(1, '#b9d6ef');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+  const planeW = Math.round(w * 0.19);
+  ctx.globalAlpha = 0.35; ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.ellipse(w / 2, h * 0.72, planeW * 0.45, planeW * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  const smooth = downscale(master, Math.max(64, planeW), true);
+  ctx.drawImage(smooth, Math.round(w / 2 - planeW / 2), Math.round(h * 0.54 - planeW / 2), planeW, planeW);
+})();
+
+window.__metrics = {
+  generated: '2026-11-23',
+  method: 'procedural voxel model, isometric 35deg, 1024px master, downscaled',
+  voxelsTotal: vox.size,
+  voxelsSurface: surface.length,
+  faces: faces.length,
+  sizes: metrics,
+};
+window.__metricsReady = true;
+</script>
+</body>
+</html>

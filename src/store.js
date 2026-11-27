@@ -1,0 +1,328 @@
+import { create } from 'zustand'
+import { MISSIONS } from './config/missions.js'
+import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
+
+const SAVE_KEY = 'protectCitySave_v1'
+const LEGACY_KEY = 'dragonDefenseUnlocked'
+const BACKUP_KEY = 'protectCitySave_backup'
+export const SAVE_VERSION = 2
+
+// Core v2 fields. Anything else in a save is preserved in `extra` so a future
+// version can still read it after this build rewrites the record.
+const V2_KEYS = new Set([
+  'schemaVersion', 'version', 'coins', 'xp', 'unlocked', 'ratings',
+  'aircraftUnlocked', 'purchasedAircraft', 'selectedAircraft', 'upgrades',
+  'upgradesByAircraft', 'difficulty', 'endlessUnlocked', 'career', 'extra',
+])
+
+// Stable zero-level set. Selector fallbacks return this frozen object so
+// zustand v5 sees a stable reference (a fresh object each call would loop).
+export const ZERO_UPGRADES = Object.freeze({ gun: 0, armor: 0, engine: 0, rocket: 0 })
+
+const defaultSave = {
+  coins: 0, xp: 0, unlocked: 1, ratings: {},
+  aircraftUnlocked: 1, purchasedAircraft: [0], selectedAircraft: 0,
+  upgrades: { ...ZERO_UPGRADES },
+  upgradesByAircraft: {}, // per-aircraft levels; `upgrades` mirrors the selected plane
+  difficulty: 'Veteran', endlessUnlocked: false,
+  career: { kills: 0, sorties: 0, deaths: 0 },
+  extra: {},
+}
+
+function sanitizeUpgrades(levels) {
+  const out = { ...ZERO_UPGRADES }
+  if (!levels || typeof levels !== 'object') return out
+  for (const key of Object.keys(ZERO_UPGRADES)) {
+    const lvl = Math.floor(Number(levels[key]))
+    if (Number.isFinite(lvl)) out[key] = Math.max(0, Math.min(UPGRADES[key].max, lvl))
+  }
+  return out
+}
+
+function sanitizeUpgradesByAircraft(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const id of Object.keys(raw)) {
+    const idx = Number(id)
+    if (Number.isInteger(idx) && idx >= 0 && idx < AIRCRAFT.length) out[idx] = sanitizeUpgrades(raw[id])
+  }
+  return out
+}
+
+function backupSave(raw) {
+  try { if (raw != null) localStorage.setItem(BACKUP_KEY, raw) } catch {}
+}
+
+// Versioned, pure migration step. Unknown fields are carried into `extra` so a
+// future build can still recover them after this build rewrites the record.
+export function migrateV1toV2(parsed) {
+  const extra = { ...(parsed.extra || {}) }
+  for (const key of Object.keys(parsed)) {
+    if (!V2_KEYS.has(key)) extra[key] = parsed[key]
+  }
+  const purchasedAircraft = Array.isArray(parsed.purchasedAircraft)
+    ? parsed.purchasedAircraft.filter((id) => Number.isInteger(id) && id >= 0 && id < AIRCRAFT.length)
+    : defaultSave.purchasedAircraft
+  const selectedAircraft = Number.isInteger(parsed.selectedAircraft) && parsed.selectedAircraft >= 0 && parsed.selectedAircraft < AIRCRAFT.length
+    ? parsed.selectedAircraft
+    : defaultSave.selectedAircraft
+  const upgradesByAircraft = sanitizeUpgradesByAircraft(parsed.upgradesByAircraft)
+  // One-time migration: shared upgrades move onto the plane that flew with them.
+  const legacy = sanitizeUpgrades(parsed.upgrades)
+  const legacyTotal = Object.values(legacy).reduce((sum, lvl) => sum + lvl, 0)
+  if (legacyTotal > 0 && !upgradesByAircraft[selectedAircraft]) upgradesByAircraft[selectedAircraft] = legacy
+  const finite = (v, fallback) => Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : fallback
+  const ratings = {}
+  if (parsed.ratings && typeof parsed.ratings === 'object') {
+    for (const [id, stars] of Object.entries(parsed.ratings)) {
+      const missionId = Number(id)
+      const n = Math.floor(Number(stars))
+      if (Number.isInteger(missionId) && Number.isFinite(n)) ratings[missionId] = Math.max(0, Math.min(3, n))
+    }
+  }
+  return {
+    ...defaultSave,
+    coins: finite(parsed.coins, 0),
+    xp: finite(parsed.xp, 0),
+    unlocked: Math.max(1, Math.min(15, Math.floor(finite(parsed.unlocked, 1)))),
+    ratings,
+    aircraftUnlocked: Math.max(1, Math.min(AIRCRAFT.length, Math.floor(finite(parsed.aircraftUnlocked, 1)))),
+    purchasedAircraft, selectedAircraft, upgradesByAircraft,
+    upgrades: upgradesByAircraft[selectedAircraft] || { ...ZERO_UPGRADES },
+    difficulty: DIFFICULTIES.includes(parsed.difficulty) ? parsed.difficulty : 'Veteran',
+    endlessUnlocked: !!parsed.endlessUnlocked,
+    career: { ...defaultSave.career, ...(parsed.career || {}) },
+    extra,
+  }
+}
+
+export function loadSave() {
+  let raw = null
+  try {
+    raw = localStorage.getItem(SAVE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      // schemaVersion wins; legacy `version` next; a versionless payload under
+      // SAVE_KEY is inferred as v1 (never reset to defaults).
+      const version = parsed.schemaVersion ?? parsed.version ?? 1
+      if (!Number.isFinite(Number(version)) || Number(version) < 1) {
+        backupSave(raw)
+        return { ...defaultSave, saveError: 'corrupt' }
+      }
+      if (Number(version) > SAVE_VERSION) {
+        backupSave(raw)
+        return { ...defaultSave, saveError: 'future' }
+      }
+      const migrated = migrateV1toV2(parsed)
+      // Write the canonical v2 shape back immediately so the on-disk record
+      // stops being a v1 payload after a successful migration.
+      persist(migrated)
+      return { ...migrated, saveError: null }
+    }
+    const legacy = Number(localStorage.getItem(LEGACY_KEY))
+    if (Number.isFinite(legacy) && legacy > 1) return { ...defaultSave, unlocked: legacy, saveError: null }
+  } catch {
+    backupSave(raw)
+    return { ...defaultSave, saveError: 'corrupt' }
+  }
+  return { ...defaultSave, saveError: null }
+}
+
+function persist(save) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ schemaVersion: SAVE_VERSION, ...save }))
+  } catch {}
+}
+
+function aircraftForUnlock(unlocked) {
+  let n = 1
+  for (const a of AIRCRAFT) if (unlocked > a.unlockAfter && a.unlockAfter > 0) n = Math.max(n, a.id + 1)
+  if (unlocked >= 15) n = 5
+  return n
+}
+
+export const ENDLESS_MISSION = {
+  id: 99, name: 'Endless Survival', desc: 'Hold the city as long as you can. Waves scale forever.',
+  dragonCount: Infinity, dragonSpeed: 1.8, dragonHealth: 2, cityHealth: 100, timeLimit: 99999, reward: 'Survival Glory', endless: true,
+}
+
+export const useGameStore = create((set, get) => {
+  const save = loadSave()
+  const ownsAircraft = (idx, state = get()) => idx < state.aircraftUnlocked || state.purchasedAircraft.includes(idx)
+  const apply = (patch) => {
+    const next = { ...get(), ...patch }
+    persist({
+      coins: next.coins, xp: next.xp, unlocked: next.unlocked, ratings: next.ratings,
+      aircraftUnlocked: next.aircraftUnlocked, purchasedAircraft: next.purchasedAircraft, selectedAircraft: next.selectedAircraft,
+      upgrades: next.upgrades, upgradesByAircraft: next.upgradesByAircraft, difficulty: next.difficulty, endlessUnlocked: next.endlessUnlocked, career: next.career,
+      extra: next.extra || {},
+    })
+    set(patch)
+  }
+
+  return {
+    // Save data
+    ...save,
+    // Session/UI
+    phase: 'hangar', // hangar | playing | victory | defeat
+    currentMission: null,
+    isEndless: false,
+    cityHealth: 100, cityMaxHealth: 100,
+    dragonsLeft: 0, timeLeft: 0, kills: 0, runCoins: 0,
+    planeHealth: 100, planeMaxHealth: 100,
+    throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: 12,
+    paused: false, showAnalyst: true, showDebug: false,
+    cameraMode: 0, // 0 Chase, 1 Cockpit, 2 Wide
+    showTutorial: false,
+    quality: (() => { try { return localStorage.getItem('ddQuality') || 'auto' } catch { return 'auto' } })(),
+    highContrast: (() => { try { return localStorage.getItem('ddHighContrast') === '1' } catch { return false } })(),
+    reduceMotion: (() => { try { return localStorage.getItem('ddReduceMotion') === '1' } catch { return false } })(),
+    muted: (() => { try { return localStorage.getItem('ddMuted') === '1' } catch { return false } })(),
+    // Pixel-art presentation. On by default; pixelSize is a CSS-pixel grid step
+    // (1 fine, 2 balanced, 3 chunky). Kept in localStorage like the other
+    // render settings so the choice survives a reload.
+    pixelArt: (() => { try { return localStorage.getItem('ddPixelArt') !== '0' } catch { return true } })(),
+    pixelSize: (() => { try { const n = Number(localStorage.getItem('ddPixelSize')); return [1, 2, 3].includes(n) ? n : 2 } catch { return 2 } })(),
+    selectedMissionId: save.unlocked,
+    runId: 0,
+    // Dragon GLB asset readiness. The dragons are the imported GLB models (the
+    // procedural dragon was removed), so a mission cannot start until the
+    // models are downloaded and parsed - otherwise a dragon would spawn with
+    // no body.
+    dragonAssetsReady: false,
+    dragonAssetsProgress: 0,
+    dragonAssetsError: null,
+
+    setDragonAssets: (ready, progress = 0, error = null) => set({ dragonAssetsReady: ready, dragonAssetsProgress: progress, dragonAssetsError: error }),
+    dismissSaveError: () => set({ saveError: null }),
+
+    setSelectedMissionId: (id) => set({ selectedMissionId: id }),
+    setShowTutorial: (v) => set({ showTutorial: v }),
+    setQuality: (q) => { try { localStorage.setItem('ddQuality', q) } catch {}; set({ quality: q }) },
+    setHighContrast: (v) => { try { localStorage.setItem('ddHighContrast', v ? '1' : '0') } catch {}; set({ highContrast: v }) },
+    setReduceMotion: (v) => { try { localStorage.setItem('ddReduceMotion', v ? '1' : '0') } catch {}; set({ reduceMotion: v }) },
+    setMuted: (v) => { try { localStorage.setItem('ddMuted', v ? '1' : '0') } catch {}; set({ muted: v }) },
+    setPixelArt: (v) => { try { localStorage.setItem('ddPixelArt', v ? '1' : '0') } catch {}; set({ pixelArt: v }) },
+    setPixelSize: (v) => { const size = [1, 2, 3].includes(v) ? v : 2; try { localStorage.setItem('ddPixelSize', String(size)) } catch {}; set({ pixelSize: size }) },
+    cycleCamera: () => set({ cameraMode: (get().cameraMode + 1) % 3 }),
+    startMission: (mission, endless = false) => {
+      const ac = AIRCRAFT[get().selectedAircraft] || AIRCRAFT[0]
+      const planeMax = ac.health + get().upgrades.armor * 25
+      let tutorial = false
+      try {
+        if ((mission.id === 1 || mission.id === 4) && !localStorage.getItem('skyfangTutorialSeen_' + mission.id)) tutorial = true
+      } catch {}
+      apply({
+        phase: 'playing', currentMission: mission, isEndless: endless,
+        cityHealth: mission.cityHealth, cityMaxHealth: mission.cityHealth,
+        dragonsLeft: mission.endless ? 0 : mission.dragonCount,
+        timeLeft: mission.endless ? 0 : mission.timeLimit,
+        kills: 0, runCoins: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
+        throttle: 0.65, boost: 100, rocketCd: 0, paused: false, showDebug: false, cameraMode: 0, showTutorial: tutorial,
+        runId: get().runId + 1,
+        career: { ...get().career, sorties: get().career.sorties + 1 },
+      })
+    },
+    dismissTutorial: () => {
+      const m = get().currentMission
+      try { if (m) localStorage.setItem('skyfangTutorialSeen_' + m.id, '1') } catch {}
+      set({ showTutorial: false })
+    },
+    retry: () => {
+      const m = get().currentMission
+      if (!m) return set({ phase: 'hangar' })
+      get().startMission(m, get().isEndless)
+    },
+    goHangar: () => set({ phase: 'hangar', paused: false, selectedMissionId: get().currentMission?.id && !get().isEndless ? get().currentMission.id : get().selectedMissionId }),
+    selectMission: () => get().goHangar(), // backwards compat
+    setCityHealth: (v) => set({ cityHealth: Math.max(0, Math.round(v)) }),
+    setTimeLeft: (v) => set({ timeLeft: Math.max(0, Math.ceil(v)) }),
+    setDragonsLeft: (v) => set({ dragonsLeft: Math.max(0, v) }),
+    setKills: (v) => set({ kills: v }),
+    setPlaneHealth: (v) => set({ planeHealth: Math.max(0, Math.round(v)) }),
+    setThrottle: (v) => set({ throttle: v }),
+    setBoost: (v) => set({ boost: Math.max(0, Math.min(100, v)) }),
+    setRocketCd: (v) => set({ rocketCd: Math.max(0, v) }),
+    togglePause: () => set({ paused: !get().paused }),
+    toggleAnalyst: () => set({ showAnalyst: !get().showAnalyst }),
+    toggleDebug: () => set({ showDebug: !get().showDebug }),
+
+    earnCoins: (n) => apply({ coins: get().coins + n, runCoins: get().runCoins + n, xp: get().xp + n }),
+    addCoins: (n) => apply({ coins: get().coins + n }),
+
+    buyUpgrade: (key, aircraftId) => {
+      const idx = aircraftId ?? get().selectedAircraft
+      const cfg = UPGRADES[key]
+      if (!cfg || !Number.isInteger(idx) || !ownsAircraft(idx)) return false
+      const byAircraft = get().upgradesByAircraft || {}
+      const levels = byAircraft[idx] || { ...ZERO_UPGRADES }
+      const lvl = levels[key] || 0
+      if (lvl >= cfg.max) return false
+      const cost = cfg.baseCost * (lvl + 1)
+      if (get().coins < cost) return false
+      const upgradesByAircraft = { ...byAircraft, [idx]: { ...levels, [key]: lvl + 1 } }
+      const patch = { coins: get().coins - cost, upgradesByAircraft }
+      if (idx === get().selectedAircraft) patch.upgrades = upgradesByAircraft[idx]
+      apply(patch)
+      return true
+    },
+    buyAircraft: (idx) => {
+      const aircraft = AIRCRAFT[idx]
+      if (!aircraft || ownsAircraft(idx)) return false
+      if (get().coins < aircraft.price) return false
+      apply({
+        coins: get().coins - aircraft.price,
+        purchasedAircraft: [...get().purchasedAircraft, idx],
+      })
+      return true
+    },
+    selectAircraft: (idx) => {
+      if (!AIRCRAFT[idx] || !ownsAircraft(idx)) return
+      const byAircraft = get().upgradesByAircraft || {}
+      const upgradesByAircraft = byAircraft[idx] ? byAircraft : { ...byAircraft, [idx]: { ...ZERO_UPGRADES } }
+      apply({ selectedAircraft: idx, upgrades: upgradesByAircraft[idx], upgradesByAircraft })
+    },
+    cycleAircraft: (dir) => {
+      const owned = AIRCRAFT.filter((aircraft) => ownsAircraft(aircraft.id)).map((aircraft) => aircraft.id)
+      if (owned.length <= 1) return
+      const current = owned.indexOf(get().selectedAircraft)
+      get().selectAircraft(owned[(current + dir + owned.length) % owned.length])
+    },
+    cycleDifficulty: () => {
+      const i = DIFFICULTIES.indexOf(get().difficulty)
+      apply({ difficulty: DIFFICULTIES[(i + 1) % DIFFICULTIES.length] })
+    },
+
+    victory: () => {
+      const m = get().currentMission
+      if (!m || get().isEndless) return set({ phase: 'victory' })
+      const cityPct = get().cityMaxHealth ? get().cityHealth / get().cityMaxHealth : 0
+      const planePct = get().planeMaxHealth ? get().planeHealth / get().planeMaxHealth : 0
+      const stars = cityPct > 0.7 && planePct > 0.4 ? 3 : cityPct > 0.4 ? 2 : 1
+      const bonus = 100 + m.id * 20
+      const ratings = { ...get().ratings, [m.id]: Math.max(get().ratings[m.id] || 0, stars) }
+      const unlocked = Math.max(get().unlocked, Math.min(15, m.id + 1))
+      apply({
+        phase: 'victory', ratings, unlocked, coins: get().coins + bonus, runCoins: get().runCoins + bonus,
+        xp: get().xp + 100, aircraftUnlocked: aircraftForUnlock(unlocked),
+        endlessUnlocked: get().endlessUnlocked || unlocked > 15 || m.id === 15,
+        selectedMissionId: Math.min(15, m.id + 1),
+      })
+    },
+    defeat: () => apply({ phase: 'defeat', career: { ...get().career, deaths: get().career.deaths + 1 } }),
+    nextMission: () => {
+      const m = get().currentMission
+      if (!m) return set({ phase: 'hangar' })
+      const next = MISSIONS.find((x) => x.id === m.id + 1)
+      if (next) get().startMission(next)
+      else set({ phase: 'hangar' })
+    },
+    startEndless: () => {
+      if (!get().endlessUnlocked) return
+      get().startMission(ENDLESS_MISSION, true)
+    },
+  }
+})
+
+// QA/debug handle: lets puppeteer diagnostics drive missions programmatically.
+if (typeof window !== 'undefined') window.__store = useGameStore
