@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr } from '../game/quality.js'
+import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr } from '../game/quality.js'
 
 function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: coarse }) })
@@ -47,5 +47,13 @@ describe('pixel-art presentation', () => {
     expect(effectiveDpr('low', true, 2)).toBe(0.5)
     expect(effectiveDpr('low', true, 3)).toBeCloseTo(1 / 3)
     expect(effectiveDpr('low', false, 2)).toBe(QUALITY_TIERS.low.maxDpr)
+  })
+
+  it('applies the same pixel grid to the hangar showroom', () => {
+    expect(showroomDpr('high', true, 1)).toBe(1)
+    expect(showroomDpr('high', true, 2)).toBe(0.5)
+    expect(showroomDpr('high', true, 3)).toBeCloseTo(1 / 3)
+    expect(showroomDpr('high', false, 2)).toBe(1.5)
+    expect(showroomDpr('low', false, 2)).toBe(QUALITY_TIERS.low.maxDpr)
   })
 })

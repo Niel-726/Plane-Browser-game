@@ -86,6 +86,16 @@ export function effectiveDpr(quality, pixelArt = true, pixelSize = 2) {
   return tier.maxDpr
 }
 
+// The hangar showroom has no EffectComposer, so it cannot rely on the
+// Pixelation post effect. Render it into a scaled-down framebuffer instead and
+// let the canvas's nearest-neighbour CSS filter do the upscale. This makes the
+// PIXEL SCALE setting behave identically in the hangar and in flight.
+export function showroomDpr(quality, pixelArt = false, pixelSize = 2) {
+  const tier = QUALITY_TIERS[resolveTier(quality)]
+  if (!pixelArt) return Math.min(1.5, tier.maxDpr)
+  return Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1))
+}
+
 // Clamp a texture's anisotropy to what the active renderer actually supports.
 // Called from model/material upgrade passes where the renderer may not be known
 // yet — Three.js clamps again at upload time, so passing 16 is always safe.

@@ -61,6 +61,10 @@ export default function Plane() {
   const elevRef = useRef()
   const rudderRef = useRef()
   const gunGlowRef = useRef()
+  // One Object3D per visible muzzle, registered by AircraftModel. Scene.jsx
+  // uses these sockets so tracers leave the actual gun barrels, not a fixed
+  // two-offset approximation.
+  const gunMuzzleRefs = useRef([])
   const gunGlowMat = useMemo(() => new THREE.MeshBasicMaterial({
     color: '#ff6a00',
     transparent: true,
@@ -71,6 +75,10 @@ export default function Plane() {
   }), [])
   useEffect(() => () => gunGlowMat.dispose(), [gunGlowMat])
   const camTilt = useRef({ roll: 0, pitch: 0 })
+  // The hangar camera starts over the city centre. On the first playing frame
+  // place the chase camera directly at its follow position instead of lerping
+  // through buildings (which produced a black opening frame).
+  const cameraSnap = useRef(true)
   const phase = useGameStore((s) => s.phase)
   const paused = useGameStore((s) => s.paused)
   const cameraMode = useGameStore((s) => s.cameraMode)
@@ -79,6 +87,11 @@ export default function Plane() {
   const missionId = useGameStore((s) => s.currentMission?.id || 1)
   const pixelArt = useGameStore((s) => s.pixelArt)
   const tier = useQualityTier()
+  useEffect(() => {
+    gameRef.gunMuzzles = gunMuzzleRefs.current.filter(Boolean)
+    return () => { gameRef.gunMuzzles = null }
+  }, [selectedAircraft, upgrades.gun, upgrades.armor, upgrades.rocket, upgrades.engine])
+  useEffect(() => { if (phase === 'playing') cameraSnap.current = true }, [phase])
   // Warm rim light borrowed from the R3F plane-art reference. Attached to the
   // visual group so it tracks the airframe; off entirely in pixel/low mode.
   const rimIntensity = !pixelArt && tier.postFx ? (tier.shadowMap >= 2048 ? 1.3 : 0.7) : 0
@@ -237,7 +250,8 @@ export default function Plane() {
       g.position.z = cz + (g.position.z - cz) * s
     }
     if (g.position.y < 6) { g.position.y = 6; g.rotation.x = Math.min(g.rotation.x, 0) }
-    if (g.position.y > 220) { g.position.y = 220; g.rotation.x = Math.max(g.rotation.x, 0) }
+    // Ceiling must clear the tallest skyline tower (blockH can reach ~275).
+    if (g.position.y > 360) { g.position.y = 360; g.rotation.x = Math.max(g.rotation.x, 0) }
 
     // Building collisions: destructible core + far instanced city (push-out + damage, rate-limited)
     gameRef.crashCooldown -= clampedDt
@@ -302,13 +316,21 @@ export default function Plane() {
       shakeX = (Math.random() - 0.5) * amp
       shakeY = (Math.random() - 0.5) * amp
     }
+    const follow = (factor) => {
+      if (cameraSnap.current) {
+        state.camera.position.copy(_desiredCam)
+        cameraSnap.current = false
+      } else {
+        state.camera.position.lerp(_desiredCam, factor)
+      }
+    }
     if (cameraMode === 1) {
       // Close: low close-chase just behind/above canopy — plane fills frame, no clipping inside fuselage
       _behind.set(-_forward.x, 0, -_forward.z)
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 13, g.position.y + 5.5, g.position.z + _behind.z * 13)
-      state.camera.position.lerp(_desiredCam, 1 - Math.pow(0.0001, clampedDt))
+      follow(1 - Math.pow(0.0001, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 45)
       state.camera.up.set(_forward.x * 0.3, 1, _forward.z * 0.3) // tilt up-vector with heading to avoid flip
       state.camera.lookAt(_lookTarget)
@@ -319,7 +341,7 @@ export default function Plane() {
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 55, g.position.y + 38, g.position.z + _behind.z * 55)
-      state.camera.position.lerp(_desiredCam, 1 - Math.pow(0.01, clampedDt))
+      follow(1 - Math.pow(0.01, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 20)
       state.camera.up.set(0, 1, 0)
       state.camera.lookAt(_lookTarget)
@@ -329,7 +351,7 @@ export default function Plane() {
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 18 + shakeX, g.position.y + 7.5 + shakeY, g.position.z + _behind.z * 18)
-      state.camera.position.lerp(_desiredCam, 1 - Math.pow(0.005, clampedDt))
+      follow(1 - Math.pow(0.005, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 8)
       _lookTarget.y = g.position.y
       state.camera.up.set(0, 1, 0)
@@ -364,6 +386,7 @@ export default function Plane() {
         vortexR={vortexR}
         gunGlowMat={gunGlowMat}
         gunGlowRef={gunGlowRef}
+        gunMuzzleRefs={gunMuzzleRefs}
       />
       </group>
     </group>

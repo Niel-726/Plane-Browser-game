@@ -44,6 +44,7 @@ function probeWebGL() {
 
 export default function App() {
   const phase = useGameStore((s) => s.phase)
+  const paused = useGameStore((s) => s.paused)
   const quality = useGameStore((s) => s.quality)
   const muted = useGameStore((s) => s.muted)
   const pixelArt = useGameStore((s) => s.pixelArt)
@@ -96,7 +97,10 @@ export default function App() {
     <a href="#main-content" className="skip-link">
       Skip to main content
     </a>
-    <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${phase === 'playing' ? 'cursor-none' : ''}`}>
+    {/* Hide the system cursor only while actively flying. Pausing must restore
+        it everywhere (not just over buttons), otherwise the pointer appears and
+        disappears depending on which part of the pause dialog it crosses. */}
+    <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${phase === 'playing' && !paused ? 'cursor-none' : ''}`}>
       <Canvas
         shadows={maxDpr(quality) >= 1 ? 'soft' : false}
         dpr={renderDpr < 1 ? renderDpr : [1, renderDpr]}

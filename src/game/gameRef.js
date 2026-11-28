@@ -5,6 +5,9 @@ export const gameRef = {
   planePos: new THREE.Vector3(0, 160, 320),
   planeQuaternion: new THREE.Quaternion(),
   forward: new THREE.Vector3(0, 0, -1),
+  // Live muzzle sockets registered by the aircraft model. Each is an
+  // Object3D at a visible gun tip; Scene.jsx spawns tracers from these.
+  gunMuzzles: null,
   // Centre of the city district for the current mission (the arena and the
   // radar are centred on it, and it moves to a different side of the island
   // for every mission).

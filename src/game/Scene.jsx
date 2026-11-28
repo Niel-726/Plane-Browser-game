@@ -23,7 +23,7 @@ import { useQualityTier, pixelGranularity } from './quality.js'
 import { PixelPalette } from './PixelPalette.jsx'
 import { PixelOutline } from './PixelOutline.jsx'
 import { Environment, Lightformer, Clouds, Cloud } from '@react-three/drei'
-import { EffectComposer, Bloom, Vignette, ChromaticAberration, SMAA, N8AO, Pixelation } from '@react-three/postprocessing'
+import { EffectComposer, Vignette, ChromaticAberration, SMAA, N8AO, Pixelation } from '@react-three/postprocessing'
 import { RadialBlur, WarmGrade } from './FlightGrade.jsx'
 import { BlendFunction } from 'postprocessing'
 
@@ -275,13 +275,26 @@ export default function Scene() {
       }
       // Tracer heat is the bank *before* this volley's own heat is added.
       const shotHeat = gameRef.gunHeat / GUN_HEAT.capacity
-      for (const side of [-1, 1]) {
-        const aircraftScale = gameRef.planeGroup?.scale.x || 1
-        _gunOffset.set(side * 2.2, -0.2, 0.5).multiplyScalar(aircraftScale).applyQuaternion(gameRef.planeQuaternion)
-        const gunPos = gameRef.planePos.clone().add(_gunOffset)
+      // Sockets are the visible muzzle tips from AircraftModel: 1/2/3 per wing
+      // depending on the airframe. Fall back to the old twin offset if the
+      // model has not registered them yet (GLB A/B path or first frame).
+      const sockets = gameRef.gunMuzzles?.filter(Boolean)
+      const volleyCount = sockets?.length || 2
+      const perShotDamage = (gunDamage * 2) / volleyCount
+      for (let i = 0; i < volleyCount; i++) {
+        let gunPos
+        if (sockets) {
+          sockets[i].getWorldPosition(_gunOffset)
+          gunPos = _gunOffset.clone()
+        } else {
+          const side = i === 0 ? -1 : 1
+          const aircraftScale = gameRef.planeGroup?.scale.x || 1
+          _gunOffset.set(side * 2.2, -0.2, 0.5).multiplyScalar(aircraftScale).applyQuaternion(gameRef.planeQuaternion)
+          gunPos = gameRef.planePos.clone().add(_gunOffset)
+        }
         const vel = _aimPoint.clone().sub(gunPos).normalize().multiplyScalar(LASER_SPEED)
         const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, vel.clone().normalize())
-        gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, quat, life: 3.5, maxLife: 3.5, damage: gunDamage, isRocket: false, heat: shotHeat })
+        gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, quat, life: 3.5, maxLife: 3.5, damage: perShotDamage, isRocket: false, heat: shotHeat })
       }
       setLasers([...gameRef.lasers])
       audio.laser()
@@ -526,21 +539,16 @@ export default function Scene() {
     // there but still cost several ms. Skip them in pixel-art mode.
     if (tier.ao && !pixelArt) postEffects.push(<N8AO key="ao" aoRadius={24} intensity={1.6} halfRes distanceFalloff={1.2} />)
     if (!pixelArt) postEffects.push(<SMAA key="smaa" />)
-    // Keep bloom restrained while pixelated so soft glow does not wash out the
-    // hard pixel edges (the low tier has no bloom at all).
-    postEffects.push(
-      <Bloom
-        key="bloom"
-        intensity={pixelArt ? tier.bloom.intensity * 0.55 : tier.bloom.intensity}
-        luminanceThreshold={tier.bloom.threshold}
-        luminanceSmoothing={0.25}
-        mipmapBlur
-      />
-    )
+    // Bloom used to live here. On several WebGL implementations its mip chain
+    // renders the whole composer output black (reproduced in headless Chrome),
+    // including the opening frame of every sortie. Emissive materials and the
+    // environment lights already carry the glow, so the pass is omitted.
     if (pixelArt) {
       postEffects.push(<Pixelation key="pixelation" granularity={pixelGranularityPx} />)
       postEffects.push(<PixelOutline key="outline" granularity={pixelGranularityPx} strength={0.72} threshold={0.13} />)
-      postEffects.push(<PixelPalette key="palette" levels={24} granularity={pixelGranularityPx} />)
+      // Keep the original 24 colour bands, but use a gentle dither so flat sky
+      // gradients do not turn into a dense checkerboard at coarse pixel scales.
+      postEffects.push(<PixelPalette key="palette" levels={24} strength={0.25} granularity={pixelGranularityPx} />)
     } else {
       postEffects.push(<ChromaticAberration key="ca" blendFunction={BlendFunction.NORMAL} offset={[0.0006, 0.0006]} />)
       // Boost-only grade from the plane-art reference. Both effects idle at
@@ -582,9 +590,10 @@ export default function Scene() {
       <fog attach="fog" args={[weather.fog, storm ? 170 : 260, storm ? 1600 : 2600]} />
       <color attach="background" args={[weather.bg]} />
       <SkyDome weather={weather} />
-      {/* Photoreal PBR environment: procedural sky + PMREM lightformers (no external HDR) */}
-      {tier.envResolution > 64 && (
-        <Environment resolution={tier.envResolution}>
+      {/* Photoreal PBR environment: procedural sky + PMREM lightformers (no
+          external HDR). Always present — metallic gunmetal/olive undersides
+          render near-black without an environment, even on the low tier. */}
+      <Environment resolution={Math.max(32, tier.envResolution)} frames={1}>
           <group rotation={[-Math.PI / 3, 0, 0]}>
             <Lightformer form="circle" intensity={storm ? 1.2 : 4} color={storm ? '#aab6c4' : '#ffffff'} position={[0, 5, -9]} scale={2} />
             <Lightformer intensity={storm ? 0.8 : 2} color={storm ? '#8d99a8' : '#ffffff'} position={[0, -5, -9]} scale={2} />
@@ -595,8 +604,7 @@ export default function Scene() {
             <Lightformer form="rect" intensity={storm ? 0.5 : 1.3} color={storm ? '#9aa5ae' : '#ffd2a0'} position={[0, -2.4, -8]} scale={[7, 1.2, 1]} />
             <Lightformer form="rect" intensity={storm ? 0.4 : 0.9} color={storm ? '#8d99a8' : '#9fd4ff'} position={[0, 3.2, 7]} scale={[6, 1, 1]} />
           </group>
-        </Environment>
-      )}
+      </Environment>
       {tier.cloudCount > 0 && (
         <Clouds limit={tier.cloudCount * 50}>
           <Cloud seed={1} scale={2.4} volume={mission && mission.id >= 6 ? 5 : 8} color={storm ? '#5d6a7c' : '#ffffff'} fade={120} bounds={[280, 16, 280]} position={[0, 95, 0]} speed={0.12} />

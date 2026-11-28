@@ -227,11 +227,16 @@ export function scaleTexture() {
 // access hatches and service wear. City.jsx's panelTexture() is untouched.
 const _liveries = new Map()
 const LIVERY = [
-  { base: '#6d7a5c', alt: '#c9c6a6', accent: '#374b36', camo: true },   // Sparrow Mk I
-  { base: '#b9c4cc', alt: '#e2e8ed', accent: '#2b5fb8', stripes: true }, // Falcon V2
-  { base: '#486746', alt: '#9a8458', accent: '#d6b02c', camo: true },   // Hawker Hurricane
-  { base: '#1e3457', alt: '#a8b8c4', accent: '#e6ecf0', belly: true },   // F4U Corsair
-  { base: '#4a3d7a', alt: '#8c7bb0', accent: '#c4568f', chevrons: true }, // Tempest Mk.II
+  // Sparrow: bare silver with a fabric tint and olive anti-glare nose panel.
+  { base: '#c3c9cc', alt: '#d6d0bc', accent: '#4b5238', antiGlare: true },
+  // Falcon: slate-blue over gunmetal, four-band invasion stripes.
+  { base: '#333b46', alt: '#22262e', accent: '#c7ccd2', stripes: true, invasion: true },
+  // Hurricane: RAF brown/green matte over sky-grey belly, gun ports + soot.
+  { base: '#6b5438', alt: '#b8c7c7', accent: '#3f4b34', camo: true, belly: true, gunPorts: true },
+  // Corsair: naval midnight blue with salt-wear along leading edges.
+  { base: '#10223a', alt: '#1d3552', accent: '#a9b7be', belly: true, saltWear: true },
+  // Tempest: grey-green camouflage with a Centaurus cowl band.
+  { base: '#4c574a', alt: '#b4bdb7', accent: '#344235', camo: true, belly: true, centaurCowl: true },
 ]
 
 export function aircraftLiveryTexture(id) {
@@ -284,6 +289,42 @@ export function aircraftLiveryTexture(id) {
       for (let x = 60; x < w; x += 180) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 70, h / 2); ctx.lineTo(x, h); ctx.stroke()
       }
+      ctx.globalAlpha = 1
+    }
+    if (paint.antiGlare) {
+      ctx.fillStyle = paint.accent
+      ctx.globalAlpha = 0.72
+      ctx.fillRect(0, 0, w * 0.22, h)
+      ctx.globalAlpha = 1
+    }
+    if (paint.invasion) {
+      ctx.fillStyle = '#e8ecef'
+      for (const x of [w * 0.34, w * 0.46, w * 0.58, w * 0.7]) ctx.fillRect(x, 0, w * 0.035, h)
+      ctx.fillStyle = '#1b222a'
+      for (const x of [w * 0.375, w * 0.495, w * 0.615]) ctx.fillRect(x, 0, w * 0.035, h)
+    }
+    if (paint.gunPorts) {
+      ctx.fillStyle = '#1b1d1e'
+      ctx.globalAlpha = 0.85
+      for (const y of [h * 0.2, h * 0.29]) {
+        for (let x = w * 0.26; x < w * 0.62; x += 34) {
+          ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+      ctx.globalAlpha = 1
+    }
+    if (paint.saltWear) {
+      ctx.fillStyle = paint.accent
+      ctx.globalAlpha = 0.28
+      for (let i = 0; i < 40; i++) {
+        ctx.fillRect(random() * w, random() * h * 0.16, 8 + random() * 26, 1 + random() * 2)
+      }
+      ctx.globalAlpha = 1
+    }
+    if (paint.centaurCowl) {
+      ctx.fillStyle = '#2a2d34'
+      ctx.globalAlpha = 0.55
+      ctx.fillRect(w * 0.14, 0, w * 0.08, h)
       ctx.globalAlpha = 1
     }
 
@@ -555,6 +596,43 @@ export function blobShadowTexture() {
   return _blob
 }
 
+let _pixelPanels
+// Neutral, chunky panel map for the pixel-art aircraft presentation. The
+// per-airframe colour comes from the material tint, so the palette stays exact
+// (no tinted camo blob or blue environment wash) while the map supplies crisp
+// low-res panel breaks and seams.
+export function pixelPanelTexture() {
+  if (_pixelPanels) return _pixelPanels
+  _pixelPanels = makeCanvas(256, 128, (ctx, w, h) => {
+    let seed = 0x5eed1234
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 4294967296
+    }
+    ctx.fillStyle = '#f2f2f2'
+    ctx.fillRect(0, 0, w, h)
+    // Broad tonal panels (kept to a small set so the result reads as pixel art).
+    const tones = ['#ffffff', '#e2e2e2', '#cfcfcf', '#f7f7f7']
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = tones[Math.floor(random() * tones.length)]
+      ctx.fillRect(
+        Math.floor(random() * w / 8) * 8,
+        Math.floor(random() * h / 8) * 8,
+        (2 + Math.floor(random() * 6)) * 8,
+        (1 + Math.floor(random() * 3)) * 8,
+      )
+    }
+    // Panel seams along the fuselage/wing span.
+    ctx.fillStyle = '#b9b9b9'
+    for (let x = 0; x < w; x += 32) ctx.fillRect(x, 0, 1, h)
+    for (let y = 0; y < h; y += 32) ctx.fillRect(0, y, w, 1)
+    // Sparse rivet dots.
+    ctx.fillStyle = '#a8a8a8'
+    for (let i = 0; i < 180; i++) ctx.fillRect(Math.floor(random() * w), Math.floor(random() * h), 1, 1)
+  })
+  return _pixelPanels
+}
+
 let _camo, _vintageCamo, _membrane, _ocean
 export function camoTexture() {
   if (_camo) return _camo
@@ -667,6 +745,7 @@ export function oceanTexture() {
 // Produces real tangent-space normal maps, same pipeline as a Blender bake.
 const _normalCache = new WeakMap()
 const _roughnessCache = new WeakMap()
+const _bumpCache = new WeakMap()
 
 function cacheFor(map, tex) {
   if (!map.has(tex)) map.set(tex, new Map())
@@ -746,6 +825,36 @@ export function roughnessFrom(tex, { invert = false, contrast = 1, floor = 0, ce
   r.repeat.copy(tex.repeat)
   cache.set(key, r)
   return r
+}
+
+// Height/bump map from the same livery art. Used on the low/pixel tiers where a
+// full tangent-space normal map is not worth the extra fetch. Linear space,
+// cached, never registered as a colour texture.
+export function bumpFrom(tex, strength = 0.6) {
+  const cache = cacheFor(_bumpCache, tex)
+  const key = strength.toFixed(2)
+  if (cache.has(key)) return cache.get(key)
+  const img = tex.image
+  const w = img.width, h = img.height
+  const src = img.getContext('2d').getImageData(0, 0, w, h).data
+  const out = document.createElement('canvas')
+  out.width = w; out.height = h
+  const octx = out.getContext('2d')
+  const dst = octx.createImageData(w, h)
+  for (let i = 0; i < src.length; i += 4) {
+    const lum = (src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114) / 255
+    const v = Math.min(1, Math.max(0, 0.5 + (lum - 0.5) * strength))
+    const c = v * 255
+    dst.data[i] = c; dst.data[i + 1] = c; dst.data[i + 2] = c; dst.data[i + 3] = 255
+  }
+  octx.putImageData(dst, 0, 0)
+  const b = new THREE.CanvasTexture(out)
+  b.wrapS = b.wrapT = THREE.RepeatWrapping
+  b.anisotropy = ANISOTROPY
+  b.colorSpace = THREE.NoColorSpace
+  b.repeat.copy(tex.repeat)
+  cache.set(key, b)
+  return b
 }
 
 // ---- City surfaces -------------------------------------------------------

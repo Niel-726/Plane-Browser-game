@@ -104,8 +104,11 @@ export function mapConfig(missionId) {
     coreStep: p.coreStep || 20,
     coreExtent: p.coreExtent || 4,
     landmark: p.landmark || [2, -2],
-    // Player entry point: offset bearing, still aimed at the city.
-    spawn: { x: spawnX, y: 160, z: spawnZ, yaw },
+    // Player entry point: offset bearing, still aimed at the city. The outer
+    // skyline has supertall towers (blockH can exceed 270), so enter above it —
+    // otherwise the plane and the chase camera spawn inside a tower and the
+    // view renders solid black until the player climbs manually.
+    spawn: { x: spawnX, y: 310, z: spawnZ, yaw },
   }
 }
 

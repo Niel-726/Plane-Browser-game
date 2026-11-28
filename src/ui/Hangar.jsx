@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
+import { Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 import { MISSIONS } from '../config/missions.js'
 import { useGameStore, ZERO_UPGRADES } from '../store.js'
 import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/aircraft.js'
 import PlanePreview from '../game/PlanePreview.jsx'
+import { showroomDpr } from '../game/quality.js'
 import MissionMap from './MissionMap.jsx'
 import {
   Zap, Shield, ArrowUpRight, Settings, X, ChevronRight,
@@ -381,7 +383,7 @@ export default function Hangar() {
         <section className="ht-stage" aria-label="Aircraft preview">
           <div className="ht-stage-canvas">
             <Canvas
-              dpr={[1, 1.5]}
+              dpr={store.pixelArt ? showroomDpr(store.quality, true, store.pixelSize) : [1, 1.5]}
               camera={{ position: [11, 4.5, 9.5], fov: 24 }}
               gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
               onCreated={({ scene, camera, gl }) => { window.__hangar3d = { scene, camera, gl } }}
@@ -391,6 +393,16 @@ export default function Hangar() {
               <hemisphereLight args={['#dbeafe', '#0b1220', 0.8]} />
               <directionalLight position={[7, 10, 8]} intensity={2.6} color="#ffe6b0" />
               <directionalLight position={[-6, 3, -5]} intensity={1.2} color="#66c8ff" />
+              {/* Showroom IBL: keeps gunmetal and olive undersides from crushing
+                  to black while the plane auto-rotates in the hangar. */}
+              <Environment resolution={128} frames={1}>
+                <group rotation={[-Math.PI / 3, 0, 0]}>
+                  <Lightformer form="circle" intensity={4} color="#fff3dd" position={[0, 5, -8]} scale={2.5} />
+                  <Lightformer form="rect" intensity={1.6} color="#9fd4ff" position={[0, -3, 6]} scale={[6, 1.2, 1]} />
+                  <Lightformer intensity={1.2} color="#ffffff" position={[5, 0, -2]} scale={1.2} />
+                  <Lightformer intensity={1.2} color="#ffffff" position={[-5, 0, -2]} scale={1.2} />
+                </group>
+              </Environment>
               <group position={[0, -0.15, 0]}>
                 <PlanePreview aircraftId={previewAc.id} />
               </group>

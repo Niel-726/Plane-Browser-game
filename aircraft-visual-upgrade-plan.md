@@ -1,371 +1,209 @@
-# Aircraft Visual Upgrade Plan — Unity Project
+# Aircraft Visual Upgrade Plan — Procedural Warbirds (Consolidated)
 
-> **SUPERSEDED** — do not implement from this document. The playable runtime is
-> React Three Fiber, not Unity; the active plan is `aircraft-visual-upgrade-r3f.md`.
-> This file is kept only as a historical reference for a hypothetical Unity port.
+> **Status:** implemented in the React Three Fiber runtime. This document
+> supersedes both the old Unity plan and the earlier R3F plan. The Unity
+> document was never applicable to this project; the playable renderer is
+> `three` + `@react-three/fiber` and all airframes are generated at runtime
+> from code.
 
-> **Goal**: Transform aircraft visual fidelity from "functional" to "simulation-grade" while maintaining 60+ FPS on target hardware.
-
----
-
-## 1. Art & Visual Enhancement
-
-### 1.1 PBR Material Workflow
-
-| Stage | Tool | Output | Unity Import |
-|-------|------|--------|--------------|
-| **Base Color / Albedo** | Substance Painter / Blender | 4K → 2K mipmapped | sRGB, no alpha |
-| **Normal Map** | Substance Painter (bake from HP) | 2K OpenGL format | **Normal Map** type, BC5 compression |
-| **ORM (AO/Roughness/Metallic)** | Substance Painter | 2K packed: R=AO, G=Roughness, B=Metallic | Linear, BC7 |
-| **Emissive** | Substance Painter | 1K (cockpit, nav lights) | HDR, BC6H |
-| **Detail/Noise** | Substance Designer | 512 tiling | Linear, override tiling 10× |
-
-**Unity Material Setup (URP/HDRP Lit):**
-```csharp
-// URP Lit Shader Graph — key node setup
-// 1. Sample Texture 2D (BaseColor) → Base Color
-// 2. Sample Texture 2D (Normal) → Normal Space: Tangent → Normal
-// 3. Sample Texture 2D (ORM) → Split: R→Occlusion, G→Smoothness(1-Rough), B→Metallic
-// 4. Add Detail Normal (triplanar) blended at 0.3 strength for rivet/panel lines
-// 5. Emission from Emissive map × Color (animated for nav lights)
-```
-
-### 1.2 Surface Detail Techniques
-
-| Technique | Implementation | Cost |
-|-----------|----------------|------|
-| **Rivet/Panel Lines** | Detail normal map (triplanar, world-space UV) | ~0.5ms GPU |
-| **Paint Chipping** | Curvature map → mask → lerp base/damaged albedo | Shader-only |
-| **Exhaust Soot** | Vertex color (red channel) × soot texture | Free (vertex) |
-| **Rain/Wetness** | Global wetness parameter → lower roughness, add clearcoat | 1 global float |
-| **IR Signature** | Custom pass: emissive × engine throttle (HDRP) | Custom pass |
-
-### 1.3 Post-Processing Stack (URP Volume)
-
-```csharp
-// Priority: 10 (aircraft-specific override)
-VolumeProfile aircraftProfile = new VolumeProfile();
-aircraftProfile.Add<Bloom>(b => {
-    b.intensity.value = 0.15f;
-    b.threshold.value = 1.2f;
-    b.scatter.value = 0.7f;          // Anamorphic flare for engine glow
-    b.tint.value = new Color(1f, 0.9f, 0.7f);
-});
-aircraftProfile.Add<ColorAdjustments>(c => {
-    c.postExposure.value = 0.3f;      // Compensate for HDR sky
-    c.contrast.value = 15f;
-    c.colorFilter.value = new Color(1f, 0.98f, 0.95f); // Warmth
-});
-aircraftProfile.Add<LiftGammaGain>(l => {
-    l.gamma.value = new Vector4(1.05f, 1.02f, 0.98f, 1f);
-});
-aircraftProfile.Add<Vignette>(v => {
-    v.intensity.value = 0.15f;
-    v.smoothness.value = 0.4f;
-});
-aircraftProfile.Add<ChromaticAberration>(c => c.intensity.value = 0.05f);
-aircraftProfile.Add<LensDistortion>(l => l.scale.value = -0.05f); // Barrel for wide FOV
-aircraftProfile.Add<DepthOfField>(d => {
-    d.active = true;
-    d.focusDistance.value = 50f;
-    d.aperture.value = 2.8f;
-    d.focalLength.value = 50f;
-});
-```
-
-**Anti-Aliasing**: 
-- **Desktop**: TAA (jitter 0.5, sharpen 0.3) + FSR2 Quality
-- **Mobile/VR**: MSAA 4× + SMAA
+> **Goal:** every one of the five playable airframes reads as a single,
+> coherent, historically recognisable aircraft at gameplay distance and in the
+> hangar showroom — no disconnected panels, floating cubes, missing tail
+> surfaces, pink/white material leaks, UV stretching, or z-fighting decals —
+> while keeping the crisp stylised low-poly look and the existing gameplay
+> contracts.
 
 ---
 
-## 2. Technical Unity Implementation
+## 1. Runtime architecture
 
-### 2.1 Asset Import Pipeline
+| File | Responsibility |
+|------|----------------|
+| `src/game/aircraftGeometry.js` | Cached geometry factories and shared station samplers. No React, no materials. |
+| `src/game/AircraftBuilder.jsx` | Per-airframe specs, cached materials, and the `Fuselage` / `Canopy` / `DorsalSpine` / `Wing` / `Tail` / `LandingGear` / `Ordnance` / `Propulsion` / `BiplaneRig` assembly. |
+| `src/game/AircraftModel.jsx` | One-line compatibility re-export of `AircraftBuilder.jsx`. |
+| `src/game/textures.js` | Procedural livery sheets, normal/roughness/bump derivations, prop blur. |
+| `src/game/quality.js` | Quality tiers, texture tuning, GLB material upgrades. |
+| `src/game/Plane.jsx` | Control-surface refs, muzzle refs, gear/flight behaviour. |
+| `src/game/PlanePreview.jsx` | Hangar showroom path using the same model. |
 
-```csharp
-// Editor script: Assets/Editor/AircraftImportProcessor.cs
-class AircraftImportProcessor : AssetPostprocessor
-{
-    void OnPreprocessModel()
-    {
-        ModelImporter importer = assetImporter as ModelImporter;
-        if (!assetPath.Contains("/Aircraft/")) return;
+All airframes share one geometry cache and one material cache, keyed by
+airframe, paint presentation and quality tier. Swapping aircraft never leaks a
+second copy of a shared GPU resource.
 
-        // Scale & units
-        importer.globalScale = 1f;           // Source in meters
-        importer.fileScale = 1f;
-        importer.unitConversion = ModelImporterUnitConversion.ConvertToMeters;
+### Geometry API
 
-        // Optimize
-        importer.optimizeMeshPolygons = true;
-        importer.optimizeMeshVertices = true;
-        importer.importBlendShapes = false;  // Unless morph targets needed
-        importer.importVisibility = false;
-        importer.importCameras = false;
-        importer.importLights = false;
+- `createAirfoilWing(key, { span, rootChord, tipChord, thickness, sweepBack,
+  dihedralDeg, mirror, sections, tipRound, elliptical, twistDeg, uvScale,
+  centered, cutout, gull })` — one lofted NACA section swept from root to tip.
+  The root is at `x = 0` so mirrored halves meet inside the fuselage with no
+  seam. `centered` builds a full-span surface (stabilisers, biplane top wing).
+  `gull` bends the span at `breakT` with independent inner/outer dihedral.
+  `cutout` notches only the trailing edge for a cockpit opening. Tips are
+  capped and winding is probed and corrected automatically.
+- `wingStation(wing, t)` — the single source of truth for chord, dihedral
+  height, sweep offset, twist, thickness ratio and half-thickness. Every
+  bolt-on (guns, gear, pylons, roundels, nav lenses) is placed through it.
+- `continuousFuselage(key, spec)` — one Catmull-Rom-sampled `LatheGeometry`
+  from tail tip to spinner seat. No stacked cowl/nose/tail domes.
+- `fuselageRadiusAt(spec, z)` / `hullTopAt(spec, z)` — world-Z samplers used
+  to seat canopies, spines, armor and exhausts with a deliberate 2–6 cm
+  overlap.
+- `createTailFin(key, { height, rootChord, tipChord, thickness })` — rounded,
+  swept extruded fin/rudder profile. Root at `y = 0`, chord along Z.
+- `canopyGeometry(key, { width, height, length, taper, rings, segments })` —
+  teardrop glass shell, base at `y = 0`, length along Z.
+- `spineGeometry(key, spec, { startZ, endZ, height, width, curve })` — dorsal
+  fairing whose bottom edge follows the real hull top and whose width tapers
+  into the fin. Used by razorback, turtle-deck and fillet airframes.
+- Support factories: `twistedBlade`, `spinnerGeometry`, `pylonGeometry`,
+  `navLensGeometry`, `cannonBarrel`, `bevelBox`.
 
-        // Animation (if any)
-        importer.animationType = ModelImporterAnimationType.None;
+### Non-negotiable assembly rules
 
-        // Read/Write for runtime mesh modification (damage)
-        importer.isReadable = true;
-
-        // LOD generation (see 2.2)
-        importer.generateSecondaryUV = true; // For lightmaps/detail
-    }
-
-    void OnPreprocessTexture()
-    {
-        if (!assetPath.Contains("/Aircraft/")) return;
-        TextureImporter ti = assetImporter as TextureImporter;
-        
-        // Defaults per suffix
-        if (assetPath.EndsWith("_Normal.png")) {
-            ti.textureType = TextureImporterType.NormalMap;
-            ti.normalMapFilter = TextureImporterNormalMapFilter.Standard;
-        }
-        else if (assetPath.EndsWith("_ORM.png") || assetPath.EndsWith("_Roughness.png") 
-              || assetPath.EndsWith("_Metallic.png") || assetPath.EndsWith("_AO.png")) {
-            ti.sRGBTexture = false;
-            ti.textureCompression = TextureImporterCompression.CompressedHQ;
-        }
-        else if (assetPath.EndsWith("_Emissive.png")) {
-            ti.sRGBTexture = false;
-            ti.textureCompression = TextureImporterCompression.CompressedHQ;
-            ti.hdrFilter = TextureImporterHDRFilter.Auto;
-        }
-        else { // Albedo
-            ti.sRGBTexture = true;
-            ti.textureCompression = TextureImporterCompression.CompressedHQ;
-        }
-        
-        // Mipmaps for all
-        ti.mipmapEnabled = true;
-        ti.mipmapFilter = TextureImporterMipFilter.KaiserFilter;
-        ti.streamingMipmaps = true;
-        ti.streamingMipmapsPriority = 50; // High priority for aircraft
-    }
-}
-```
-
-### 2.2 LOD Strategy
-
-| LOD | Distance | Tri Budget | Texture Res | Features |
-|-----|----------|------------|-------------|----------|
-| **LOD0** | 0–50m | 45k–60k | 2K/4K | Full PBR, detail normals, animated controls |
-| **LOD1** | 50–200m | 12k–18k | 1K | Simplified geo, baked AO in albedo, no detail normal |
-| **LOD2** | 200–800m | 3k–5k | 512 | No normal map (ORL only), merged meshes |
-| **LOD3** | 800m+ | 800–1.2k | 256 | Single mesh, unlit/vertex-lit, billboard option |
-
-**Unity LODGroup Setup:**
-```csharp
-// Component: AircraftLODController.cs
-[RequireComponent(typeof(LODGroup))]
-public class AircraftLODController : MonoBehaviour
-{
-    [SerializeField] Renderer[] lod0Renderers;
-    [SerializeField] Renderer[] lod1Renderers;
-    [SerializeField] Renderer[] lod2Renderers;
-    [SerializeField] Renderer[] lod3Renderers;
-
-    void Awake()
-    {
-        var group = GetComponent<LODGroup>();
-        group.SetLODs(new[]
-        {
-            new LOD(0.6f, lod0Renderers),   // 60% screen height
-            new LOD(0.25f, lod1Renderers),  // 25%
-            new LOD(0.1f, lod2Renderers),   // 10%
-            new LOD(0.02f, lod3Renderers)   // 2% → billboard
-        });
-        group.recalculateBounds();
-        
-        // Cross-fade dithering (URP)
-        foreach (var r in lod0Renderers.Concat(lod1Renderers))
-            r.material.SetFloat("_LODFadeCrossfade", 1);
-    }
-}
-```
-
-### 2.3 Render Pipeline Choice
-
-| Factor | **URP** | **HDRP** |
-|--------|---------|----------|
-| **Target** | Mobile, VR, mid-range PC | High-end PC, console |
-| **Aircraft Fit** | ✅ Excellent for sim | ✅ Best for cinematic |
-| **Custom Passes** | Render Features (easy) | Custom Pass Volume (powerful) |
-| **Deferred** | ✅ (URP 14+) | ✅ Native |
-| **Ray Tracing** | ❌ | ✅ (reflections, AO) |
-| **Volumetric Clouds** | Manual | Built-in |
-| **Migration Cost** | Low | Medium (shader rewrite) |
-
-**Recommendation**: Start with **URP 14+ (Deferred)**. Add HDRP-only features via Render Features:
-- Screen-space reflections (SSR) for canopy
-- Volumetric fog/light shafts for god rays
-- Custom "IR Vision" pass for thermal view
-
-### 2.4 Instancing & Batching
-
-```csharp
-// GPU Instancing for fleet/formation flying
-// Enable on all aircraft materials
-material.enableInstancing = true;
-
-// Per-instance data via MaterialPropertyBlock
-MaterialPropertyBlock mpb = new MaterialPropertyBlock();
-mpb.SetVector("_BaseColor", squadronColor);
-mpb.SetFloat("_EngineThrottle", throttle);    // Drives exhaust glow
-mpb.SetFloat("_DamageState", damage);         // Drives paint chipping
-mpb.SetVector("_NavLightPhase", new Vector4(phaseR, phaseG, phaseB, 0));
-renderer.SetPropertyBlock(mpb);
-```
-
-**SRP Batcher**: All aircraft shaders **must** use `CBUFFER_START(UnityPerMaterial)` layout. Avoid per-object `MaterialPropertyBlock` changes every frame — batch by squadron.
+1. Every attached part overlaps its parent by at least 2 cm, or is joined by a
+   visible strut/fairing. No part may float.
+2. Wings, stabilisers, elevators, ailerons, fins and rudders are continuous
+   tapered airfoils. No rectangular wing-root boxes and no stepped slabs.
+3. Details are seated on the sampled skin (`wingStation` / `hullTopAt`), not
+   on hand-tuned offsets.
+4. National markings and ordnance use dedicated materials. `mats.trim` (the
+   player's UI accent) is never used for rockets, bombs, roundels or fin
+   flashes.
+5. Decals sit `0.005` above the surface with `polygonOffset` and never
+   z-fight.
 
 ---
 
-## 3. Skillset, Tools & Production Pipeline
+## 2. Materials and finishes
 
-### 3.1 Modeling (Blender → Unity)
-
-| Step | Blender Action | Export Setting |
-|------|----------------|----------------|
-| **1. High-Poly** | Subdivision + Boolean for panel lines | — |
-| **2. Low-Poly** | Retopo (Quad Remesher → manual cleanup) | Tri count per LOD table |
-| **3. UV Layout** | UDIM for 4K (LOD0), single 2K atlas (LOD1+) | Margin 4px, no overlap |
-| **4. Bake** | Cycles: Normal (OpenGL), AO (16 samples), Curvature | 16-bit EXR → convert |
-| **5. Export** | FBX 7.4 binary, **Apply Transform**, **Y-Up** | `!` prefix in filename = no auto-import |
-
-### 3.2 Texturing (Substance Painter)
-
-```
-Project Template: PBR Metallic Roughness (OpenGL)
-Document Resolution: 4096 (LOD0), 2048 (LOD1)
-Color Space: Linear for ORM/Normal, sRGB for BaseColor
-Export Preset: Unity URP/HDRP (custom)
-  → Output maps: BaseColor, Normal_OpenGL, ORM, Emissive, Curvature, Thickness
-  → Naming: {meshName}_BaseColor.png, {meshName}_Normal.png, etc.
-```
-
-**Smart Materials to Build:**
-- `Airframe_Metal` (aluminum, rivets, panel lines)
-- `Composite_Carbon` (weave normal, anisotropic roughness)
-- `Glass_Canopy` (clearcoat 1.0, IOR 1.52, Fresnel)
-- `Tire_Rubber` (roughness 0.9, subtle normal)
-- `Exhaust_Inconel` (heat discoloration gradient, emissive)
-
-### 3.3 Shader Authoring
-
-**Shader Graph (URP) — Master Graph Structure:**
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Aircraft_Master (Sub Graph)              │
-├─────────────────────────────────────────────────────────────┤
-│  Inputs: BaseColor, Normal, ORM, Emissive, DetailNormal,    │
-│          Curvature, Thickness, _EngineThrottle, _Damage,    │
-│          _NavLightPhase, _Wetness, _IRMode                  │
-├─────────────────────────────────────────────────────────────┤
-│  1. BASE LAYER                                               │
-│     Sample BaseColor → Albedo                                │
-│     Sample ORM → Split → Occlusion, Smoothness, Metallic    │
-│     Sample Normal (TS) + DetailNormal (World, triplanar)    │
-│        → Blend (Overlay, 0.3) → Normal                       │
-│     Emissive × _EngineThrottle (exhaust) + _NavLightPhase   │
-├─────────────────────────────────────────────────────────────┤
-│  2. WEATHERING (Curvature-driven)                           │
-│     Chipping = step(curvature, _Damage)                      │
-│     Albedo = lerp(BaseColor, ChippedColor, Chipping)        │
-│     Smoothness = lerp(Smoothness, 0.1, Chipping)            │
-├─────────────────────────────────────────────────────────────┤
-│  3. ENVIRONMENTAL                                            │
-│     Wetness: Smoothness = lerp(Smoothness, 0.95, _Wetness)  │
-│            Clearcoat = _Wetness × 0.5                        │
-│     IR Mode: Output = Emissive × Thickness (engine heat)    │
-├─────────────────────────────────────────────────────────────┤
-│  4. OUTPUT → Lit Master Node                                 │
-└─────────────────────────────────────────────────────────────┘
-```
-
-**HLSL Snippet — Custom Lighting (for IR/Heat Signature):**
-```hlsl
-// Include in Custom Lighting.hlsl for Shader Graph Custom Function
-half3 AircraftLighting(Varyings input, half3 normal, half3 viewDir, 
-                       half3 albedo, half metallic, half smoothness, 
-                       half occlusion, half3 emission, 
-                       half engineThrottle, half irMode)
-{
-    // Standard PBR
-    half3 brdf = BRDF(albedo, metallic, smoothness, normal, viewDir, occlusion);
-    
-    // IR/Heat overlay (additive, no lighting)
-    half3 heat = emission * engineThrottle * saturate(1.0 - metallic);
-    half3 ir = heat * _HeatColorGradient(engineThrottle); // 1D texture
-    
-    return lerp(brdf, ir, irMode) + emission; // Emission always visible
-}
-```
-
-### 3.4 Performance Budget (Target: 60 FPS @ 1080p, RTX 3060 / PS4-class / Mid-range laptop)
-
-| Category | Budget | Measurement |
-|----------|--------|-------------|
-| **Vertex Shader** | 1.0 ms | LOD0: 55k tri × 2 (shadow + main) |
-| **Pixel Shader** | 3.5 ms | 1080p, 2.5 overdraw, 160 ALU (more headroom vs 1440p) |
-| **Shadow Map** | 0.5 ms | 1024×1024, 3 cascades, PCF 3×3 |
-| **Post-Process** | 1.0 ms | Bloom + DOF + Color Grading (TAA only, no FSR2 needed) |
-| **Total GPU** | **~6.0 ms** | **Headroom: 10.7 ms** (16.67 ms frame budget) |
-| **Draw Calls** | < 20 | 1 LOD0 + 3 LODs (batched) |
-| **SetPass Calls** | 4 | Shared material + 3 property blocks |
-| **VRAM (Textures)** | 120 MB | 2K×4 + 1K×8 + 512×16 (BC7) — drop 4K for 1080p |
-
-**1080p-specific adjustments:**
-- Texture resolution stepped down one tier (4K→2K, 2K→1K) — negligible visual difference at 1080p
-- Shadow map 1024² + 3 cascades sufficient for aircraft engagement distances
-- TAA (jitter 0.5, sharpen 0.25) — no upscaler needed at native 1080p
-- Can afford **higher LOD0 tri budget (60k–75k)** and **keep detail normals at LOD1**
+- High tier: `MeshPhysicalMaterial` paint with clearcoat (`0.28`, or `0.55`
+  for the gloss Falcon), procedural livery map, roughness map, and a light
+  normal map. Lower tier / pixel-art: `MeshStandardMaterial` with the pixel
+  camo sheet and no normal/bump, so the retro look stays crisp.
+- Glass: `MeshPhysicalMaterial` with `roughness: 0.15`, `metalness: 0.1`,
+  `opacity: 0.75`, clearcoat `1`, IOR `1.5`, and transmission only on the
+  highest tier. `depthWrite: false`.
+- Exhausts: dark gunmetal stacks (`metalness: 0.8`, `roughness: 0.35`) with
+  sooty openings and a transparent soot streak on the fuselage side. No
+  glowing orange/red nose spheres.
+- Insignia: dedicated blue/white/red materials with `polygonOffsetFactor: -4`,
+  used for wing roundels, fuselage roundels and fin flashes.
+- Ordnance: dedicated olive body + dark tip materials, independent of trim.
+- Per-airframe paint overrides: Sparrow bare silver; Falcon obsidian/gunmetal
+  (`metalness: 0.65`, `roughness: 0.28`); Hurricane RAF brown/green; Corsair
+  deep navy `#10223a`; Tempest dark green / ocean grey. UI config colours are
+  untouched.
 
 ---
 
-## 4. Implementation Roadmap
+## 3. Canopy, cockpit and spine standard
 
-| Phase | Duration | Deliverables |
-|-------|----------|--------------|
-| **1. Foundation** | 2 weeks | Import pipeline, LODGroup prefab, base URP Lit shader |
-| **2. PBR Materials** | 3 weeks | Substance library, 3 aircraft textured, ORM workflow |
-| **3. Detail & Weathering** | 2 weeks | Detail normals, curvature chipping, wetness system |
-| **4. Lighting & Post** | 1 week | Volume profiles, TAA/FSR2, HDR sky integration |
-| **5. Advanced FX** | 2 weeks | Exhaust shader, nav light animation, IR mode, SSR |
-| **6. Optimization** | 1 week | GPU instancing, SRP Batcher audit, memory profiling |
-| **7. Polish** | 1 week | LOD cross-fade, distance culling, QoL tools |
-
----
-
-## 5. Quick-Start Checklist
-
-- [ ] Switch project to **URP 14+ (Deferred)**
-- [ ] Create `AircraftImportProcessor.cs` (auto-setup)
-- [ ] Build **Substance template** + smart materials
-- [ ] Model **LOD0–LOD3** in Blender (naming: `aircraft_LOD0`, `aircraft_LOD1`…)
-- [ ] Author **Shader Graph master** with sub-graphs
-- [ ] Set up **Volume Profile** prefab for aircraft camera
-- [ ] Enable **GPU Instancing** + **SRP Batcher** on all mats
-- [ ] Profile with **Frame Debugger** + **GPU Profiler**
+- Framed canopies use `canopyGeometry` plus painted metal arches, a
+  longitudinal crown rail and, for greenhouse types, sill rails. Frames sit
+  just outside the glass.
+- The interior always includes a dark tub/floor, seat cushion, backrest,
+  headrest and instrument panel. The seat is raised above the hull skin so it
+  is visible through the glass or over the coaming.
+- Open cockpits get a leather coaming ring, a dark opening disc, a framed
+  windscreen, and a visible seat/headrest.
+- Dorsal fairings are hull-following `spineGeometry` lofts, never a
+  straight blade that floats above the tapering rear fuselage.
 
 ---
 
-## 6. References & Resources
+## 4. Empennage standard
 
-| Resource | Link |
-|----------|------|
-| URP 14 Deferred Rendering | `https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@14.0/manual/deferred-rendering.html` |
-| Shader Graph PBR Master Node | `https://docs.unity3d.com/Packages/com.unity.shadergraph@14.0/manual/PBR-Master-Node.html` |
-| Substance → Unity Export | `https://docs.substance3d.com/spdoc/unity-export-172368109.html` |
-| GPU Instancing Best Practices | `https://docs.unity3d.com/Manual/GPUInstancing.html` |
-| Frame Debugger Workflow | `https://docs.unity3d.com/Manual/FrameDebugger.html` |
+- Every aircraft has a complete tail: vertical fin, hinged rudder, symmetrical
+  horizontal stabiliser, two elevators, hinge line hardware, fin flash and a
+  tailwheel or tail skid.
+- The fin base is seated at the lowest hull height under its root chord minus
+  `0.07`, so the rear fuselage taper can never leave a gap under the fin.
+- The rudder overlaps the fin trailing edge by 5 cm. Elevators overlap the
+  stabiliser trailing edge by 2 cm. Hinge blocks sit on both fin faces.
+- Tail position is near the hull tail tip (`z ≈ 0.3 + fuselageLength × 0.9`),
+  not at two-thirds of the fuselage.
 
 ---
 
-*Generated for Unity 6 (6000.x) + URP 14+ / HDRP 14+*
-*Adjust triangle budgets for your target platform (mobile: ÷3, VR: ÷2)*
+## 5. Landing gear standard
+
+Gear is modelled in the down position, complete and load-bearing:
+
+- Chrome oleo upper, painted lower leg, drag link, two torque links.
+- Axle, hub, tire sidewall, tread ring and (for the Sparrow) six spokes.
+- Open bay door hinged at the wing skin, hanging inboard of the leg so it
+  cannot clip the wheel.
+- Sparrow uses a V-strut plus a tail skid; the other four use a single oleo
+  plus a tailwheel with fork and tire.
+
+---
+
+## 6. Ordnance and markings
+
+- Slim vertical pylons are embedded in the wing skin and in the store.
+- Falcon drop tanks are part of the airframe; its missiles appear with the
+  rocket upgrade. Corsair HVARs and Tempest RP-3s are upgrade-gated.
+- Roundels are three concentric discs seated `0.005` above the sampled
+  airfoil surface, normal-aligned to the local dihedral (including the gull
+  outer panel). Fin flashes are planes on both fin faces.
+- No store or marking may inherit the player's trim colour.
+
+---
+
+## 7. Per-airframe specification
+
+| ID | Airframe | Required silhouette and details |
+|----|----------|---------------------------------|
+| 0 | **Sparrow Mk I** | One continuous full-span upper wing with a centre trailing-edge cutout; continuous lower wings; 4 interplane + 4 cabane struts; rigging wires; open cockpit with leather coaming, windscreen and headrest; radial cowl; 2-blade prop; V-strut gear with spoked wheels; tail skid; one MG per side. |
+| 1 | **Falcon V2** | Continuous swept monoplane; conventional swept fin/rudder and stabilisers (no twin booms or ring artifacts); razorback spine; flush teardrop canopy; obsidian/gunmetal gloss finish; invasion stripes; symmetrical drop tanks on slim pylons plus upgrade missiles; 2 MGs per wing. |
+| 2 | **Hawker Hurricane** | Thick wing roots blended into tapered outer panels; fabric-ribbed rear fuselage; tall curved fin; framed greenhouse canopy with high turtle-deck spine; 3-blade prop; streamlined ventral radiator; RAF brown/green camo and crisp roundels; 4 MGs per wing. |
+| 3 | **F4U Corsair** | True continuous inverted gull wing; cowl flaps and wing-root oil-cooler intakes; aft teardrop canopy; tall rounded naval fin; deep navy `#10223a`; radial cowl; 3 guns per wing; HVAR rails. |
+| 4 | **Tempest Mk.II** | Continuous elliptical laminar wing; 4 wing-embedded 20 mm cannons; blunt Centaurus cowl; 4-blade prop; frameless bubble canopy; dorsal fillet; clean RAF dark-green/ocean-grey camo; symmetric RP-3 rails. No pink/magenta leading-edge or rocket-tip artifacts. |
+
+---
+
+## 8. Gameplay contracts (must not drift)
+
+- Gun socket counts remain **2 / 4 / 8 / 6 / 4** for
+  Sparrow / Falcon / Hurricane / Corsair / Tempest.
+- `Plane.jsx` refs remain valid: `propeller`, `propBlurDisc`,
+  `elevRef`, `rudderRef`, `flapL`, `flapR`, `vortexL`, `vortexR`,
+  `gunGlowMat`, `gunGlowRef`, `gunMuzzleRefs`.
+- `userData` on the returned group: `propeller`, `propBlurDisc`,
+  `muzzleSockets`, `upgradeMeshes` (`armorPlating`, `rocketPods`, `gun`,
+  `engineBoosters`).
+- Volley damage stays `2 × (gunDamage × upgrade multiplier) / socketCount`.
+- The `?glb=1` A/B comparison path still falls back to the procedural model.
+- The pixel-art toggle still swaps to the flat camo presentation.
+
+---
+
+## 9. Validation checklist
+
+1. `npm test` — all suites pass (114/114 at time of writing).
+2. `npm run build` — clean production build.
+3. Headless Chrome, all five airframes:
+   - zero console errors / WebGL warnings;
+   - socket counts 2/4/8/6/4;
+   - screenshots from side, front and 3/4 views;
+   - no floating parts, white/pink blocks, missing fin/rudder/stabiliser,
+     detached wheels, or z-fighting decals.
+4. Hangar preview: each airframe loads without a gameplay ref array and still
+   exposes named `muzzleSocket` nodes.
+5. Swap all five aircraft twice: geometry/material caches plateau, no
+   unbounded growth.
+
+---
+
+## 10. File map
+
+- `src/game/aircraftGeometry.js` — geometry + station samplers.
+- `src/game/AircraftBuilder.jsx` — specs, materials, assembly.
+- `src/game/AircraftModel.jsx` — compatibility re-export.
+- `src/game/textures.js` — livery and derived maps.
+- `src/game/quality.js` — tiering and GLB material upgrade.
+- `src/game/Plane.jsx`, `src/game/Scene.jsx`, `src/game/gameRef.js` — runtime
+  integration.
+- `docs/art/procedural-aircraft-v2.md` — implementation notes and validation
+  record.

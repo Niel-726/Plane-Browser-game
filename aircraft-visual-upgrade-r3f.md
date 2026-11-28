@@ -1,83 +1,209 @@
-# Aircraft Visual Upgrade Plan — R3F (replaces the Unity plan)
+# Aircraft Visual Upgrade Plan — Procedural Warbirds (Consolidated)
 
-> **Scope:** plane art only. This document supersedes `aircraft-visual-upgrade-plan.md`.
-> No Unity work, no flight/camera code from the reference repo. Runtime target is
-> the existing React 19 + Three.js / React Three Fiber stack.
+> **Status:** implemented in the React Three Fiber runtime. This document
+> supersedes both the old Unity plan and the earlier R3F plan. The Unity
+> document was never applicable to this project; the playable renderer is
+> `three` + `@react-three/fiber` and all airframes are generated at runtime
+> from code.
 
-## Reference: what the R3F-takes-flight repo actually contributes
+> **Goal:** every one of the five playable airframes reads as a single,
+> coherent, historically recognisable aircraft at gameplay distance and in the
+> hangar showroom — no disconnected panels, floating cubes, missing tail
+> surfaces, pink/white material leaks, UV stretching, or z-fighting decals —
+> while keeping the crisp stylised low-poly look and the existing gameplay
+> contracts.
 
-Source: `https://github.com/Domenicobrz/R3F-takes-flight` (plane art in `src/Airplane.jsx`, `src/App.jsx`, `credits.txt`, `public/assets/models/airplane.glb`).
+---
 
-Its airplane model is a Sketchfab **"Vintage Toy Airplane"** — we do **not** use that model.
-The useful part is its *art recipe*:
+## 1. Runtime architecture
 
-| Element | Reference implementation | What to borrow |
-|---------|--------------------------|----------------|
-| Mesh | glTF → `gltfjsx` component, 3 meshes (`supports`, `chassis`, `helix`) | Load exported warbirds through `useGLTF`; keep rig parts addressable for propeller/surfaces |
-| Materials | `KHR_materials_clearcoat`; baseColor JPEG + metallicRoughness PNG + clearcoat mask; `metallicFactor: 0`, `roughness: 0.82`, no normal maps | Layered paint/clearcoat + roughness variation instead of flat color |
-| Lighting | HDR equirect `envmap.hdr` via drei `<Environment>`, warm `directionalLight` `#f3d29a` @ 2 with 1024² shadows | Image-based reflections + warm key light, not a uniform studio white |
-| Presentation | custom radial `MotionBlur` effect + `HueSaturation` (-0.15 hue, +0.1 sat) | Speed-linked blur and subtle warm grade, tied to boost state |
+| File | Responsibility |
+|------|----------------|
+| `src/game/aircraftGeometry.js` | Cached geometry factories and shared station samplers. No React, no materials. |
+| `src/game/AircraftBuilder.jsx` | Per-airframe specs, cached materials, and the `Fuselage` / `Canopy` / `DorsalSpine` / `Wing` / `Tail` / `LandingGear` / `Ordnance` / `Propulsion` / `BiplaneRig` assembly. |
+| `src/game/AircraftModel.jsx` | One-line compatibility re-export of `AircraftBuilder.jsx`. |
+| `src/game/textures.js` | Procedural livery sheets, normal/roughness/bump derivations, prop blur. |
+| `src/game/quality.js` | Quality tiers, texture tuning, GLB material upgrades. |
+| `src/game/Plane.jsx` | Control-surface refs, muzzle refs, gear/flight behaviour. |
+| `src/game/PlanePreview.jsx` | Hangar showroom path using the same model. |
 
-The repo's plane looks "finished" because of **IBL + clearcoat + warm key + grading**,
-not because of polygon count. Our aircraft already have sculpted beveled geometry;
-the missing piece is this surface/presentation layer.
+All airframes share one geometry cache and one material cache, keyed by
+airframe, paint presentation and quality tier. Swapping aircraft never leaks a
+second copy of a shared GPU resource.
 
-## Constraints
+### Geometry API
 
-1. Keep the existing 5 airframes, upgrade state, and procedural-first renderer.
-2. Keep the pixel-art toggle. Pixel ON stays crisp/chunky; realistic PBR is used **only** when pixel art is OFF.
-3. No external asset fetches at runtime. The reference repo's HDR/JPEG/GLB must not be downloaded into the game.
-4. Preserve 60 FPS tier budgets from `src/game/quality.js`; aircraft art scales with `QUALITY_TIERS`.
+- `createAirfoilWing(key, { span, rootChord, tipChord, thickness, sweepBack,
+  dihedralDeg, mirror, sections, tipRound, elliptical, twistDeg, uvScale,
+  centered, cutout, gull })` — one lofted NACA section swept from root to tip.
+  The root is at `x = 0` so mirrored halves meet inside the fuselage with no
+  seam. `centered` builds a full-span surface (stabilisers, biplane top wing).
+  `gull` bends the span at `breakT` with independent inner/outer dihedral.
+  `cutout` notches only the trailing edge for a cockpit opening. Tips are
+  capped and winding is probed and corrected automatically.
+- `wingStation(wing, t)` — the single source of truth for chord, dihedral
+  height, sweep offset, twist, thickness ratio and half-thickness. Every
+  bolt-on (guns, gear, pylons, roundels, nav lenses) is placed through it.
+- `continuousFuselage(key, spec)` — one Catmull-Rom-sampled `LatheGeometry`
+  from tail tip to spinner seat. No stacked cowl/nose/tail domes.
+- `fuselageRadiusAt(spec, z)` / `hullTopAt(spec, z)` — world-Z samplers used
+  to seat canopies, spines, armor and exhausts with a deliberate 2–6 cm
+  overlap.
+- `createTailFin(key, { height, rootChord, tipChord, thickness })` — rounded,
+  swept extruded fin/rudder profile. Root at `y = 0`, chord along Z.
+- `canopyGeometry(key, { width, height, length, taper, rings, segments })` —
+  teardrop glass shell, base at `y = 0`, length along Z.
+- `spineGeometry(key, spec, { startZ, endZ, height, width, curve })` — dorsal
+  fairing whose bottom edge follows the real hull top and whose width tapers
+  into the fin. Used by razorback, turtle-deck and fillet airframes.
+- Support factories: `twistedBlade`, `spinnerGeometry`, `pylonGeometry`,
+  `navLensGeometry`, `cannonBarrel`, `bevelBox`.
 
-## Phase 1 — Materials & reflections (first slice, implemented)
+### Non-negotiable assembly rules
 
-- Split material props by presentation mode in `src/game/AircraftModel.jsx`:
-  - Pixel ON: camo/vintage-camo base, roughness floor 0.35, normal strength 1.6, low env intensity.
-  - Pixel OFF: brushed panel base map, lower roughness floor, softer normal, higher metalness and env intensity; clearcoat on painted fuselage/wings/cowling only.
-- Cache the extra normal/roughness map variants (`normalFrom` / `roughnessFrom` are already cached by key in `src/game/textures.js`).
-- Canopy stays `meshPhysicalMaterial`; in realistic mode raise reflection and add a trace of iridescence.
-- Keep the existing procedural `<Environment>` in `Scene.jsx` as the IBL source (no external HDR).
-- Imported GLB A/B path (`?glb=1`) gets the same env/roughness upgrade through `upgradeModelMaterials`.
+1. Every attached part overlaps its parent by at least 2 cm, or is joined by a
+   visible strut/fairing. No part may float.
+2. Wings, stabilisers, elevators, ailerons, fins and rudders are continuous
+   tapered airfoils. No rectangular wing-root boxes and no stepped slabs.
+3. Details are seated on the sampled skin (`wingStation` / `hullTopAt`), not
+   on hand-tuned offsets.
+4. National markings and ordnance use dedicated materials. `mats.trim` (the
+   player's UI accent) is never used for rockets, bombs, roundels or fin
+   flashes.
+5. Decals sit `0.005` above the surface with `polygonOffset` and never
+   z-fight.
 
-## Phase 2 — Surface detail (implemented)
+---
 
-- `aircraftLiveryTexture(id)` in `textures.js` generates a **distinct paint sheet for each of the five warbirds** on canvas: Sparrow olive/cream, Falcon silver/blue, Hurricane green/tan camo, Corsair navy/grey, Tempest violet/magenta — each with 1–2px rivets, panel chamfers, access hatches and service staining. `panelTexture()` is untouched because `City.jsx` shares it. Derived normal/roughness maps are cached by key; anisotropy follows `useQualityTier()`.
-- AI image generation was attempted via the image tool but is unavailable on this account (`Insufficient balance / pay-as-you-go`). No external images were bundled; the art is generated locally at runtime instead. Generated PNGs can still be dropped in later without changing the material code path if credits are added.
-- Canopy gets opaque metal rails/hoops, the cowling gets soot staining, and the fuselage gets small inset access hatches — all realistic mode only, gated off when pixel art is ON.
-- `propBlurTexture()` + a radial disc under `propRef` fades in with `gameRef.throttle` via `useFrame` (no React re-render). Skipped in pixel mode, low tier and `reduceMotion`.
+## 2. Materials and finishes
 
-## Phase 3 — Light & camera-linked grade (implemented)
+- High tier: `MeshPhysicalMaterial` paint with clearcoat (`0.28`, or `0.55`
+  for the gloss Falcon), procedural livery map, roughness map, and a light
+  normal map. Lower tier / pixel-art: `MeshStandardMaterial` with the pixel
+  camo sheet and no normal/bump, so the retro look stays crisp.
+- Glass: `MeshPhysicalMaterial` with `roughness: 0.15`, `metalness: 0.1`,
+  `opacity: 0.75`, clearcoat `1`, IOR `1.5`, and transmission only on the
+  highest tier. `depthWrite: false`.
+- Exhausts: dark gunmetal stacks (`metalness: 0.8`, `roughness: 0.35`) with
+  sooty openings and a transparent soot streak on the fuselage side. No
+  glowing orange/red nose spheres.
+- Insignia: dedicated blue/white/red materials with `polygonOffsetFactor: -4`,
+  used for wing roundels, fuselage roundels and fin flashes.
+- Ordnance: dedicated olive body + dark tip materials, independent of trim.
+- Per-airframe paint overrides: Sparrow bare silver; Falcon obsidian/gunmetal
+  (`metalness: 0.65`, `roughness: 0.28`); Hurricane RAF brown/green; Corsair
+  deep navy `#10223a`; Tempest dark green / ocean grey. UI config colours are
+  untouched.
 
-- `Plane.jsx` now parents a warm `#f3d29a` rim `pointLight` to the visual group; intensity 0 in pixel/low mode, 0.7 medium, 1.3 high. No shadows, so no extra shadow-map pass.
-- `FlightGrade.jsx` adds a `RadialBlurEffect` (`EffectAttribute.CONVOLUTION`) and a damped `HueSaturation` pass inside the existing `<EffectComposer>`. Strength/hue/saturation are driven by `gameRef.boosting` in `useFrame`/`update()`; idle is a true no-op so snow and city silhouettes retain their colour.
-- Both effects are skipped when pixel art is ON, `reduceMotion` is set, or the tier has no post-FX. No second composer was introduced.
+---
 
-## Phase 4 — Asset pipeline (scaffold implemented; source art pending)
+## 3. Canopy, cockpit and spine standard
 
-- `aircraftAssets.js` is the per-airframe registry (`lod0`/`lod1` URLs, currently `null`). `AircraftRenderer.jsx` falls back to the sculpted procedural airframe until a slot is filled; `?lod=1` opts into the PBR chain for isolated validation.
-- When art is authored: export `aircraft_00_sparrow_lod0.glb` / `_lod1.glb` from Blender (FBX/glTF, Y-up, applied transform), bake `{name}_BaseColor.png` (sRGB 2K), `_ORM.png` (linear 2K: R=AO, G=Roughness, B=Metallic), `_Normal.png` (OpenGL, 2K), `_Clearcoat.png` (1K). Tri budgets: LOD0 ≤25k, LOD1 ≤8k; LOD2 is procedural.
-- Generate components with `npx gltfjsx@6 public/models/aircraft/sparrow_lod0.glb`, then fill the registry. `PbrLevel` clones with `SkeletonUtils`, normalises scale/rotation to the procedural airframe and calls `upgradeModelMaterials`; drei `<Detailed distances={[0, 26, 70]}>` handles switching. Only one level owns the shared control-surface refs; PBR levels clear them on mount.
-- Never bundle the reference repo's toy model or its flight code. Actual GLB authoring is an external art task — no 3D source files were generated here.
+- Framed canopies use `canopyGeometry` plus painted metal arches, a
+  longitudinal crown rail and, for greenhouse types, sill rails. Frames sit
+  just outside the glass.
+- The interior always includes a dark tub/floor, seat cushion, backrest,
+  headrest and instrument panel. The seat is raised above the hull skin so it
+  is visible through the glass or over the coaming.
+- Open cockpits get a leather coaming ring, a dark opening disc, a framed
+  windscreen, and a visible seat/headrest.
+- Dorsal fairings are hull-following `spineGeometry` lofts, never a
+  straight blade that floats above the tapering rear fuselage.
 
-## Phase 5 — Validation
+---
 
-- `npm test` and `npm run build` must pass.
-- Screenshot checks at 1440×900, 1024×768, 390×844 with pixel art **ON and OFF**.
-- Compare against dragons in the same frame: aircraft should read as assembled metal machines, not smooth toys.
-- Frame time stays within the existing quality-tier DPR/shadow budget; no new network requests.
+## 4. Empennage standard
 
-## Phase 5 — Validation (completed 2026-11-27)
+- Every aircraft has a complete tail: vertical fin, hinged rudder, symmetrical
+  horizontal stabiliser, two elevators, hinge line hardware, fin flash and a
+  tailwheel or tail skid.
+- The fin base is seated at the lowest hull height under its root chord minus
+  `0.07`, so the rear fuselage taper can never leave a gap under the fin.
+- The rudder overlaps the fin trailing edge by 5 cm. Elevators overlap the
+  stabiliser trailing edge by 2 cm. Hinge blocks sit on both fin faces.
+- Tail position is near the hull tail tip (`z ≈ 0.3 + fuselageLength × 0.9`),
+  not at two-thirds of the fuselage.
 
-- `npm test`: 114/114 pass. `npm run build`: pass (only pre-existing CSS/chunk warnings).
-- Headless Chrome at 1440×900, 1024×768, 390×844, pixel ON and OFF: no page errors, no page scroll/clipping; `?lod=1` falls back cleanly with no GLBs present.
-- Material audit: pixel mode = 87 standard materials / 0 clearcoat; realistic mode = 25 physical materials with clearcoat / 87 env-lit materials.
-- No new runtime fetches were introduced (the observed Google Fonts/drei cloud requests and `favicon.ico` 404 predate this work).
-- No new per-frame React renders were added: prop blur, blur strength and grade are all uniform/material updates in `useFrame`.
+---
 
-## Status
+## 5. Landing gear standard
 
-- [x] Phase 1 — mode-split materials, clearcoat, IBL intensity, GLB material upgrade
-- [x] Phase 2 — surface detail
-- [x] Phase 3 — light & grade
-- [x] Phase 4 — LOD/asset pipeline scaffold (GLB art itself pending external production)
-- [x] Phase 5 — validation sign-off
+Gear is modelled in the down position, complete and load-bearing:
+
+- Chrome oleo upper, painted lower leg, drag link, two torque links.
+- Axle, hub, tire sidewall, tread ring and (for the Sparrow) six spokes.
+- Open bay door hinged at the wing skin, hanging inboard of the leg so it
+  cannot clip the wheel.
+- Sparrow uses a V-strut plus a tail skid; the other four use a single oleo
+  plus a tailwheel with fork and tire.
+
+---
+
+## 6. Ordnance and markings
+
+- Slim vertical pylons are embedded in the wing skin and in the store.
+- Falcon drop tanks are part of the airframe; its missiles appear with the
+  rocket upgrade. Corsair HVARs and Tempest RP-3s are upgrade-gated.
+- Roundels are three concentric discs seated `0.005` above the sampled
+  airfoil surface, normal-aligned to the local dihedral (including the gull
+  outer panel). Fin flashes are planes on both fin faces.
+- No store or marking may inherit the player's trim colour.
+
+---
+
+## 7. Per-airframe specification
+
+| ID | Airframe | Required silhouette and details |
+|----|----------|---------------------------------|
+| 0 | **Sparrow Mk I** | One continuous full-span upper wing with a centre trailing-edge cutout; continuous lower wings; 4 interplane + 4 cabane struts; rigging wires; open cockpit with leather coaming, windscreen and headrest; radial cowl; 2-blade prop; V-strut gear with spoked wheels; tail skid; one MG per side. |
+| 1 | **Falcon V2** | Continuous swept monoplane; conventional swept fin/rudder and stabilisers (no twin booms or ring artifacts); razorback spine; flush teardrop canopy; obsidian/gunmetal gloss finish; invasion stripes; symmetrical drop tanks on slim pylons plus upgrade missiles; 2 MGs per wing. |
+| 2 | **Hawker Hurricane** | Thick wing roots blended into tapered outer panels; fabric-ribbed rear fuselage; tall curved fin; framed greenhouse canopy with high turtle-deck spine; 3-blade prop; streamlined ventral radiator; RAF brown/green camo and crisp roundels; 4 MGs per wing. |
+| 3 | **F4U Corsair** | True continuous inverted gull wing; cowl flaps and wing-root oil-cooler intakes; aft teardrop canopy; tall rounded naval fin; deep navy `#10223a`; radial cowl; 3 guns per wing; HVAR rails. |
+| 4 | **Tempest Mk.II** | Continuous elliptical laminar wing; 4 wing-embedded 20 mm cannons; blunt Centaurus cowl; 4-blade prop; frameless bubble canopy; dorsal fillet; clean RAF dark-green/ocean-grey camo; symmetric RP-3 rails. No pink/magenta leading-edge or rocket-tip artifacts. |
+
+---
+
+## 8. Gameplay contracts (must not drift)
+
+- Gun socket counts remain **2 / 4 / 8 / 6 / 4** for
+  Sparrow / Falcon / Hurricane / Corsair / Tempest.
+- `Plane.jsx` refs remain valid: `propeller`, `propBlurDisc`,
+  `elevRef`, `rudderRef`, `flapL`, `flapR`, `vortexL`, `vortexR`,
+  `gunGlowMat`, `gunGlowRef`, `gunMuzzleRefs`.
+- `userData` on the returned group: `propeller`, `propBlurDisc`,
+  `muzzleSockets`, `upgradeMeshes` (`armorPlating`, `rocketPods`, `gun`,
+  `engineBoosters`).
+- Volley damage stays `2 × (gunDamage × upgrade multiplier) / socketCount`.
+- The `?glb=1` A/B comparison path still falls back to the procedural model.
+- The pixel-art toggle still swaps to the flat camo presentation.
+
+---
+
+## 9. Validation checklist
+
+1. `npm test` — all suites pass (114/114 at time of writing).
+2. `npm run build` — clean production build.
+3. Headless Chrome, all five airframes:
+   - zero console errors / WebGL warnings;
+   - socket counts 2/4/8/6/4;
+   - screenshots from side, front and 3/4 views;
+   - no floating parts, white/pink blocks, missing fin/rudder/stabiliser,
+     detached wheels, or z-fighting decals.
+4. Hangar preview: each airframe loads without a gameplay ref array and still
+   exposes named `muzzleSocket` nodes.
+5. Swap all five aircraft twice: geometry/material caches plateau, no
+   unbounded growth.
+
+---
+
+## 10. File map
+
+- `src/game/aircraftGeometry.js` — geometry + station samplers.
+- `src/game/AircraftBuilder.jsx` — specs, materials, assembly.
+- `src/game/AircraftModel.jsx` — compatibility re-export.
+- `src/game/textures.js` — livery and derived maps.
+- `src/game/quality.js` — tiering and GLB material upgrade.
+- `src/game/Plane.jsx`, `src/game/Scene.jsx`, `src/game/gameRef.js` — runtime
+  integration.
+- `docs/art/procedural-aircraft-v2.md` — implementation notes and validation
+  record.
