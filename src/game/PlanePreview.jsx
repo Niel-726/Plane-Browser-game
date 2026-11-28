@@ -4,26 +4,31 @@ import { AIRCRAFT } from '../config/aircraft.js'
 import { useGameStore, ZERO_UPGRADES } from '../store.js'
 import { blobShadowTexture } from './textures.js'
 import AircraftModel from './AircraftModel.jsx'
+import { FRONT_YAW, AUTO_ROTATE_DELAY, isAutoRotate } from './hangarView.js'
 
 const SPIN_SPEED = 0.35 // rad/s turntable while idle
-const RESUME_DELAY = 1.4 // seconds after a drag before auto-spin resumes
-const START_YAW = 0.55 // fresh 3/4 hero angle for a newly previewed plane
+const RESUME_DELAY = AUTO_ROTATE_DELAY // front hold after a switch / drag before auto-spin resumes
 
 // Hangar showroom: slow turntable rotation, mouse drag to inspect, and the
 // previewed plane's own upgrades (not the equipped plane's) on the model.
 export default function PlanePreview({ aircraftId }) {
   const group = useRef()
   const prop = useRef()
-  const yaw = useRef(START_YAW)
+  const yaw = useRef(FRONT_YAW)
   const dragging = useRef(false)
-  const lastInteraction = useRef(-Infinity)
+  const lastInteraction = useRef(performance.now())
   const gl = useThree((s) => s.gl)
+  const hangarView = useGameStore((s) => s.hangarView)
   const selectedAircraft = useGameStore((s) => s.selectedAircraft)
   const upgrades = useGameStore((s) => s.upgradesByAircraft?.[aircraftId ?? s.selectedAircraft] || ZERO_UPGRADES)
   const aircraft = AIRCRAFT[aircraftId ?? selectedAircraft] || AIRCRAFT[0]
 
-  // Reset to the hero angle whenever a different plane is previewed.
-  useEffect(() => { yaw.current = START_YAW }, [aircraftId])
+  // Show the nose first whenever a different plane is previewed, then hold
+  // that angle briefly before the turntable spins back up.
+  useEffect(() => {
+    yaw.current = FRONT_YAW
+    lastInteraction.current = performance.now()
+  }, [aircraftId])
 
   // Mouse-only drag-to-spin (touch stays free for scrolling the hangar).
   useEffect(() => {
@@ -64,7 +69,7 @@ export default function PlanePreview({ aircraftId }) {
 
   useFrame((state, dt) => {
     if (!group.current) return
-    const idle = !dragging.current && performance.now() - lastInteraction.current > RESUME_DELAY * 1000
+    const idle = isAutoRotate(hangarView) && !dragging.current && performance.now() - lastInteraction.current > RESUME_DELAY * 1000
     if (idle) yaw.current += dt * SPIN_SPEED
     group.current.rotation.y = yaw.current
     group.current.rotation.z = Math.sin(state.clock.elapsedTime * 0.7) * 0.015

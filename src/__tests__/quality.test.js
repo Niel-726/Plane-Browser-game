@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr } from '../game/quality.js'
+import { useGameStore } from '../store.js'
 
 function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: coarse }) })
@@ -55,5 +56,14 @@ describe('pixel-art presentation', () => {
     expect(showroomDpr('high', true, 3)).toBeCloseTo(1 / 3)
     expect(showroomDpr('high', false, 2)).toBe(1.5)
     expect(showroomDpr('low', false, 2)).toBe(QUALITY_TIERS.low.maxDpr)
+  })
+})
+
+describe('pixel-art presentation', () => {
+  it('is always on and no longer exposes a toggle', () => {
+    const state = useGameStore.getState()
+    expect(state.pixelArt).toBe(true)
+    expect(state.setPixelArt).toBeUndefined()
+    expect(typeof state.setPixelSize).toBe('function')
   })
 })

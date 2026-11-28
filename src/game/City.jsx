@@ -11,7 +11,8 @@ import { mulberry32, regionConfig, rotateAroundCity, coreAvenuePeriod, coreStree
 import { fireIntensity } from './fire.js'
 import { buildFarCityGrid } from './dragonRouting.js'
 import { weatherForMission } from '../config/aircraft.js'
-import { glowSpriteTexture, skyGlowTexture, oceanWaveTexture } from './textures.js'
+import { glowSpriteTexture, skyGlowTexture, oceanWaveTexture, cloudSeaTexture } from './textures.js'
+import { CLOUD_LAYERS, CLOUD_SEA_SIZE, cloudLayerCount, cloudDrift, cloudOpacity } from './cloudSea.js'
 import { useGameStore } from '../store.js'
 import { NEOTIX_WALLS, NEOTIX_ACCENTS, NEOTIX_REVEALS } from './neotixTheme.js'
 import OuterSetDressing from './OuterSetDressing.jsx'
@@ -394,37 +395,65 @@ function Ocean({ missionId }) {
   )
 }
 
-function CloudSea() {
-  const meshRef = useRef()
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas'); c.width = c.height = 512
-    const ctx = c.getContext('2d')
-    const rng = mulberry32(7319)
-    ctx.clearRect(0, 0, 512, 512)
-    for (let i = 0; i < 34; i++) {
-      const x = rng() * 512, y = rng() * 512, r = 24 + rng() * 54
-      const g = ctx.createRadialGradient(x, y, r * 0.08, x, y, r)
-      g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(0.55, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)')
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
-    }
-    const t = new THREE.CanvasTexture(c)
-    t.colorSpace = THREE.SRGBColorSpace
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10)
-    return t
-  }, [])
+function CloudSea({ weather }) {
+  const tier = useQualityTier()
+  const reduceMotion = useGameStore((s) => s.reduceMotion)
+  const layerCount = cloudLayerCount(tier)
+  const layers = useMemo(() => CLOUD_LAYERS.slice(0, layerCount), [layerCount])
+  // One seamless tile shared by every layer; each layer's repeat is baked into
+  // its own UVs, so no texture clones (and no extra GPU uploads) are needed.
+  const tex = useMemo(() => cloudSeaTexture(), [])
+  const geometries = useMemo(() => layers.map((layer) => {
+    const g = new THREE.PlaneGeometry(CLOUD_SEA_SIZE, CLOUD_SEA_SIZE)
+    const uv = g.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * layer.repeat, uv.getY(i) * layer.repeat)
+    uv.needsUpdate = true
+    return g
+  }), [layers])
+  useEffect(() => () => geometries.forEach((g) => g.dispose()), [geometries])
+  const tint = useMemo(() => {
+    const target = weather?.bg || weather?.fog || '#dbe8f2'
+    return CLOUD_LAYERS.map((layer) => `#${new THREE.Color(layer.color).lerp(new THREE.Color(target), 0.18).getHexString()}`)
+  }, [weather?.bg, weather?.fog])
+  const meshRefs = useRef([])
+
   useFrame((state) => {
-    if (!meshRef.current) return
-    // Infinite sea: follows camera XZ, texture drifts
-    meshRef.current.position.x = state.camera.position.x
-    meshRef.current.position.z = state.camera.position.z
-    tex.offset.x = state.clock.elapsedTime * 0.008
-    tex.offset.y = state.clock.elapsedTime * 0.005
+    const cam = state.camera
+    const elapsed = state.clock.elapsedTime
+    for (let i = 0; i < layers.length; i++) {
+      const mesh = meshRefs.current[i]
+      if (!mesh) continue
+      const layer = layers[i]
+      const drift = cloudDrift(layer, elapsed, reduceMotion)
+      // World-anchored: the plane does NOT follow the aircraft. Only the slow
+      // wind drift moves it, so flying produces real parallax against the haze.
+      mesh.position.x = drift.x
+      mesh.position.z = drift.z
+      mesh.material.opacity = cloudOpacity(layer, cam.position.y)
+    }
   })
+
   return (
-    <mesh ref={meshRef} position={[0, 55, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <planeGeometry args={[2600, 2600]} />
-      <meshBasicMaterial map={tex} color="#dbe8f2" transparent opacity={0.52} depthWrite={false} fog={false} />
-    </mesh>
+    <group>
+      {layers.map((layer, i) => (
+        <mesh
+          key={layer.name}
+          ref={(el) => { meshRefs.current[i] = el }}
+          geometry={geometries[i]}
+          position={[0, layer.y, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <meshBasicMaterial
+            map={tex}
+            color={tint[i]}
+            transparent
+            opacity={layer.opacity}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+    </group>
   )
 }
 
@@ -1126,6 +1155,7 @@ function City({ missionId = 1 }) {
   const flameRefs = useRef(new Map())
   const mainRefs = useRef(new Map())
   const cfg = regionConfig(missionId)
+  const weather = weatherForMission(missionId)
   const front = Math.ceil((missionId || 1) / 5)
   const lowQuality = useQualityTier().shadowMap === 0
   const maps = useMemo(() => facadeMaps(), [])
@@ -1505,7 +1535,7 @@ function City({ missionId = 1 }) {
   return (
     <group>
       <Mountains missionId={missionId} />
-      <CloudSea />
+      <CloudSea weather={weather} />
       <SkyExtras missionId={missionId} />
       {!lowQuality && <Searchlights />}
       {!lowQuality && <Birds />}

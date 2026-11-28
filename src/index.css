@@ -870,6 +870,53 @@ html, body {
   content: ''; position: absolute; inset: 12%; border: 1px dashed rgba(245, 185, 66, 0.08); border-radius: 50%;
 }
 .ht-stage-ring::after { inset: 28%; border-style: solid; }
+
+/* Blueprint schematic backdrop behind the showroom plane. Deliberately faint:
+   it adds depth without competing with the aircraft or the HUD labels. */
+.ht-stage-blueprint {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  color: var(--hud-amber); overflow: hidden;
+}
+.ht-stage-blueprint::before {
+  content: ''; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 46px 46px;
+  opacity: 0.075;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 4%, transparent 76%);
+  mask-image: radial-gradient(ellipse at center, #000 4%, transparent 76%);
+}
+.ht-stage-blueprint::after {
+  content: ''; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 230px 230px;
+  opacity: 0.1;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 12%, transparent 84%);
+  mask-image: radial-gradient(ellipse at center, #000 12%, transparent 84%);
+}
+.ht-stage-blueprint-plane {
+  position: absolute; left: 50%; top: 50%;
+  width: min(62vh, 68%); transform: translate(-50%, -50%);
+  opacity: 0.085;
+}
+.ht-stage-blueprint-rule { position: absolute; opacity: 0.16; }
+.ht-stage-blueprint-rule-h {
+  left: 6%; right: 6%; top: 50%; height: 7px;
+  background: repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 24px);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
+}
+.ht-stage-blueprint-rule-v {
+  top: 6%; bottom: 6%; left: 50%; width: 7px;
+  background: repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 24px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+.pixel-ui .ht-stage-blueprint::before { background-size: 32px 32px; }
+.pixel-ui .ht-stage-blueprint::after { background-size: 160px 160px; }
 .ht-stage-top {
   position: absolute; z-index: 2; top: 6px; right: 8px;
   display: flex; align-items: center; gap: 7px;
@@ -879,6 +926,20 @@ html, body {
   font-family: var(--hud-mono); font-size: 9px; letter-spacing: 0.12em; color: var(--hud-muted);
 }
 .ht-stage-top b { color: var(--hud-green); font-weight: 500; }
+.ht-view-toggle {
+  position: absolute; z-index: 3; top: 6px; left: 8px;
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--hud-line);
+  background: rgba(7, 12, 21, 0.78);
+  color: var(--hud-muted);
+  font-family: var(--hud-mono); font-size: 9px; letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.ht-view-toggle:hover { color: var(--hud-amber); border-color: var(--hud-line-hot); }
+.ht-view-toggle[aria-pressed="true"] { color: var(--hud-amber); background: rgba(245, 185, 66, 0.1); }
+.reticle-preview { margin-bottom: 4px; }
+.reticle-preview .hud-preview-grid { width: 160px; height: 160px; margin: 4px auto 6px; }
 .ht-beacon { width: 6px; height: 6px; border-radius: 50%; background: var(--hud-green); box-shadow: 0 0 9px var(--hud-green); animation: ht-beacon-pulse 1.8s ease-in-out infinite; }
 .ht-stage-bottom-left { position: absolute; z-index: 2; bottom: 8px; left: 10px; max-width: 46%; }
 .ht-stage-bottom-left h2 { margin: 3px 0; font-size: clamp(20px, 2.4vw, 32px); font-weight: 700; line-height: 1; letter-spacing: 0.04em; text-shadow: 0 2px 18px #000; }

@@ -179,13 +179,14 @@ export const useGameStore = create((set, get) => {
     cameraMode: 0, // 0 Chase, 1 Cockpit, 2 Wide
     showTutorial: false,
     quality: (() => { try { return localStorage.getItem('ddQuality') || 'auto' } catch { return 'auto' } })(),
+    hangarView: (() => { try { return localStorage.getItem('ddHangarView') === 'fixed' ? 'fixed' : 'auto' } catch { return 'auto' } })(),
     highContrast: (() => { try { return localStorage.getItem('ddHighContrast') === '1' } catch { return false } })(),
     reduceMotion: (() => { try { return localStorage.getItem('ddReduceMotion') === '1' } catch { return false } })(),
     muted: (() => { try { return localStorage.getItem('ddMuted') === '1' } catch { return false } })(),
-    // Pixel-art presentation. On by default; pixelSize is a CSS-pixel grid step
-    // (1 fine, 2 balanced, 3 chunky). Kept in localStorage like the other
-    // render settings so the choice survives a reload.
-    pixelArt: (() => { try { return localStorage.getItem('ddPixelArt') !== '0' } catch { return true } })(),
+    // Pixel-art is the game's art direction, not a toggle — always on.
+    // pixelSize is a CSS-pixel grid step (1 fine, 2 balanced, 3 chunky) and
+    // remains the player-adjustable part of the presentation.
+    pixelArt: true,
     pixelSize: (() => { try { const n = Number(localStorage.getItem('ddPixelSize')); return [1, 2, 3].includes(n) ? n : 2 } catch { return 2 } })(),
     // Aim Assist & Crosshair Customization
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
@@ -214,10 +215,10 @@ export const useGameStore = create((set, get) => {
     setSelectedMissionId: (id) => set({ selectedMissionId: id }),
     setShowTutorial: (v) => set({ showTutorial: v }),
     setQuality: (q) => { try { localStorage.setItem('ddQuality', q) } catch {}; set({ quality: q }) },
+    setHangarView: (v) => { const mode = v === 'fixed' ? 'fixed' : 'auto'; try { localStorage.setItem('ddHangarView', mode) } catch {}; set({ hangarView: mode }) },
     setHighContrast: (v) => { try { localStorage.setItem('ddHighContrast', v ? '1' : '0') } catch {}; set({ highContrast: v }) },
     setReduceMotion: (v) => { try { localStorage.setItem('ddReduceMotion', v ? '1' : '0') } catch {}; set({ reduceMotion: v }) },
     setMuted: (v) => { try { localStorage.setItem('ddMuted', v ? '1' : '0') } catch {}; set({ muted: v }) },
-    setPixelArt: (v) => { try { localStorage.setItem('ddPixelArt', v ? '1' : '0') } catch {}; set({ pixelArt: v }) },
     setPixelSize: (v) => { const size = [1, 2, 3].includes(v) ? v : 2; try { localStorage.setItem('ddPixelSize', String(size)) } catch {}; set({ pixelSize: size }) },
     // HSL to Hex conversion
     hslToHex: (h, s, l) => {

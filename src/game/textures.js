@@ -1257,6 +1257,39 @@ export function glowSpriteTexture() {
   return _glow
 }
 
+// Ground cloud sea: one small seamless tile shared by every haze layer.
+// Each blob is repeated across the 3x3 neighbourhood so edges wrap with no
+// visible seam; 256px is plenty at this scale and costs 1/4 the old 512px tile.
+let _cloudSea
+function cloudRng() {
+  let s = 7319
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 }
+}
+export function cloudSeaTexture() {
+  if (_cloudSea) return _cloudSea
+  const rng = cloudRng()
+  _cloudSea = makeCanvas(256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h)
+    for (let i = 0; i < 18; i++) {
+      const x = rng() * w, y = rng() * h, r = 26 + rng() * 38
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const cx = x + ox * w, cy = y + oy * h
+          const g = ctx.createRadialGradient(cx, cy, r * 0.06, cx, cy, r)
+          g.addColorStop(0, 'rgba(255,255,255,0.55)')
+          g.addColorStop(0.55, 'rgba(255,255,255,0.22)')
+          g.addColorStop(1, 'rgba(255,255,255,0)')
+          ctx.fillStyle = g
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill()
+        }
+      }
+    }
+  })
+  // Grazing-angle haze needs less than the facade default of 16 to avoid shimmer.
+  _cloudSea.anisotropy = 4
+  return _cloudSea
+}
+
 // Soft atmospheric halo for the sky dome's sun / blood moon. Wider and cooler
 // than the gameplay glow sprite, so the horizon gets a directional bloom.
 let _skyGlow

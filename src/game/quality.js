@@ -15,6 +15,7 @@ export const QUALITY_TIERS = {
     anisotropy: 4,
     shadowRadius: 1,
     cloudCount: 0,
+    groundCloudLayers: 1,
     bloom: null,
   },
   medium: {
@@ -26,6 +27,7 @@ export const QUALITY_TIERS = {
     anisotropy: 8,
     shadowRadius: 1.5,
     cloudCount: 1,
+    groundCloudLayers: 2,
     bloom: { intensity: 0.9, threshold: 0.6 },
   },
   high: {
@@ -39,6 +41,7 @@ export const QUALITY_TIERS = {
     anisotropy: 16,
     shadowRadius: 3,
     cloudCount: 3,
+    groundCloudLayers: 3,
     bloom: { intensity: 1.05, threshold: 0.62 },
   },
 }

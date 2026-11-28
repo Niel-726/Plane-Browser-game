@@ -12,6 +12,7 @@ import {
   Settings, X, ArrowUpRight, ChevronRight, ChevronLeft,
   Move, Eye, Minimize2, Circle, Maximize2,
 } from 'lucide-react'
+import ReticlePreview, { CrosshairRenderer } from './ReticlePreview.jsx'
 
 function fmt(s) {
   const v = Math.max(0, Math.ceil(s || 0))
@@ -19,85 +20,9 @@ function fmt(s) {
 }
 const CAM_NAMES = ['Chase', 'Close', 'Wide']
 
-// Crosshair size presets (base size in pixels)
-const CROSSHAIR_SIZES = { 1: 16, 2: 20, 3: 26, 4: 32 }
-const CROSSHAIR_GAPS = { 0: 0, 1: 2, 2: 4, 3: 6, 4: 8 }
 const CROSSHAIR_STYLES = ['default', 'dot', 'cross', 'gap', 'dynamic', 'circle', 'circle-dot', 'tshape']
 const AIM_STYLES = ['circle', 'brackets', 'dot', 'cross']
 const OPACITIES = [0.3, 0.5, 0.7, 1.0]
-
-function CrosshairRenderer({ style, color, size, gap, opacity }) {
-  const baseSize = CROSSHAIR_SIZES[size] || 20
-  const gapSize = CROSSHAIR_GAPS[gap] || 4
-  const strokeWidth = Math.max(1, baseSize * 0.06)
-  const centerSize = baseSize * 0.18
-
-  const styles = {
-    default: {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: `${50 - gapSize / baseSize * 50}%` },
-        { x1: '50%', y1: '100%', x2: '50%', y2: `${50 + gapSize / baseSize * 50}%` },
-        { x1: '0%', y1: '50%', x2: `${50 - gapSize / baseSize * 50}%`, y2: '50%' },
-        { x1: '100%', y1: '50%', x2: `${50 + gapSize / baseSize * 50}%`, y2: '50%' },
-      ],
-      center: { type: 'dot', size: centerSize },
-    },
-    dot: { lines: [], center: { type: 'dot', size: baseSize * 0.25 } },
-    cross: {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: '100%' },
-        { x1: '0%', y1: '50%', x2: '100%', y2: '50%' },
-      ],
-      center: { type: 'none' },
-    },
-    gap: {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: `${50 - gapSize / baseSize * 50}%` },
-        { x1: '50%', y1: '100%', x2: '50%', y2: `${50 + gapSize / baseSize * 50}%` },
-        { x1: '0%', y1: '50%', x2: `${50 - gapSize / baseSize * 50}%`, y2: '50%' },
-        { x1: '100%', y1: '50%', x2: `${50 + gapSize / baseSize * 50}%`, y2: '50%' },
-      ],
-      center: { type: 'none' },
-    },
-    dynamic: {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: `${50 - gapSize / baseSize * 50}%` },
-        { x1: '50%', y1: '100%', x2: '50%', y2: `${50 + gapSize / baseSize * 50}%` },
-        { x1: '0%', y1: '50%', x2: `${50 - gapSize / baseSize * 50}%`, y2: '50%' },
-        { x1: '100%', y1: '50%', x2: `${50 + gapSize / baseSize * 50}%`, y2: '50%' },
-      ],
-      center: { type: 'dot', size: centerSize * 0.8 },
-    },
-    circle: { lines: [], center: { type: 'circle', size: baseSize * 0.6, stroke: strokeWidth } },
-    'circle-dot': {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: `${50 - gapSize / baseSize * 50}%` },
-        { x1: '50%', y1: '100%', x2: '50%', y2: `${50 + gapSize / baseSize * 50}%` },
-        { x1: '0%', y1: '50%', x2: `${50 - gapSize / baseSize * 50}%`, y2: '50%' },
-        { x1: '100%', y1: '50%', x2: `${50 + gapSize / baseSize * 50}%`, y2: '50%' },
-      ],
-      center: { type: 'circle', size: baseSize * 0.4, stroke: strokeWidth },
-    },
-    tshape: {
-      lines: [
-        { x1: '50%', y1: '0%', x2: '50%', y2: '100%' },
-        { x1: '0%', y1: '30%', x2: '100%', y2: '30%' },
-      ],
-      center: { type: 'none' },
-    },
-  }
-
-  const config = styles[style] || styles.default
-  const lineStyle = { stroke: color, strokeWidth, strokeLinecap: 'round', opacity }
-
-  return (
-    <svg width={baseSize} height={baseSize} viewBox={`0 0 ${baseSize} ${baseSize}`} style={{ filter: `drop-shadow(0 0 ${strokeWidth * 2}px ${color})` }}>
-      {config.lines.map((line, i) => <line key={i} {...line} {...lineStyle} />)}
-      {config.center.type === 'dot' && <circle cx="50%" cy="50%" r={config.center.size / 2} fill={color} opacity={opacity} />}
-      {config.center.type === 'circle' && <circle cx="50%" cy="50%" r={config.center.size / 2} fill="none" stroke={color} strokeWidth={config.center.stroke} opacity={opacity} />}
-    </svg>
-  )
-}
 
 // Segmented tactical gauge. The segment slits are drawn with an overlay so the
 // value itself stays a single smoothly-interpolated fill.
@@ -625,13 +550,7 @@ export default function HUD() {
             <div className="hud-lab">
               <div className="hud-lab-preview">
                 <p className="hud-eyebrow"><Crosshair className="w-3.5 h-3.5" aria-hidden="true" /> RETICLE LAB</p>
-                <div className="hud-preview-grid">
-                  <div className="hud-preview-cross" aria-hidden="true" />
-                  <CrosshairRenderer style={crosshairStyle} color={crosshairColor} size={crosshairSize} gap={crosshairGap} opacity={crosshairOpacity} />
-                  {aimAssist && <div className="hud-preview-assist" style={{ borderColor: crosshairColor, opacity: crosshairOpacity * 0.7 }} aria-hidden="true" />}
-                  <span className="hud-preview-tag hud-mono">LIVE</span>
-                </div>
-                <p className="hud-preview-note hud-mono">Crosshair <b>{crosshairStyle.toUpperCase()}</b> · {crosshairSize}×{crosshairGap} · {Math.round(crosshairOpacity * 100)}%</p>
+                <ReticlePreview />
 
                 <div className="hud-preview-swatches">
                   {['#FF0000', '#FF4400', '#FFAA00', '#44FF00', '#00FFAA', '#0088FF', '#8844FF', '#FF00AA', '#FFFFFF', '#000000'].map((preset) => (

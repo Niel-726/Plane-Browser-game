@@ -7,6 +7,7 @@ import { useGameStore, ZERO_UPGRADES } from '../store.js'
 import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/aircraft.js'
 import { RANKS, pilotRank as rankFor } from '../config/pilotRanks.js'
 import PlanePreview from '../game/PlanePreview.jsx'
+import ReticlePreview from './ReticlePreview.jsx'
 import { showroomDpr } from '../game/quality.js'
 import MissionMap from './MissionMap.jsx'
 import {
@@ -358,9 +359,25 @@ export default function Hangar() {
 
         {/* CENTER — full viewport aircraft stage */}
         <section className="ht-stage" aria-label="Aircraft preview">
+          {/* Blueprint backdrop: low-contrast grid + ghosted plan view, sitting
+              behind the transparent showroom canvas. */}
+          <div className="ht-stage-blueprint" aria-hidden="true">
+            <svg className="ht-stage-blueprint-plane" viewBox="0 0 400 400">
+              <g fill="none" stroke="currentColor" strokeWidth="1.2">
+                <path d="M200 46 C193 96 191 150 191 202 C191 262 195 318 200 354 C205 318 209 262 209 202 C209 150 207 96 200 46Z" />
+                <path d="M191 166 L32 212 L32 232 L191 216 M209 166 L368 212 L368 232 L209 216" />
+                <path d="M194 298 L146 324 L146 337 L194 327 M206 298 L254 324 L254 337 L206 327" />
+                <path d="M200 46 L200 354" strokeDasharray="5 9" />
+                <circle cx="200" cy="200" r="56" strokeDasharray="3 9" />
+                <circle cx="200" cy="200" r="16" />
+              </g>
+            </svg>
+            <span className="ht-stage-blueprint-rule ht-stage-blueprint-rule-h" />
+            <span className="ht-stage-blueprint-rule ht-stage-blueprint-rule-v" />
+          </div>
           <div className="ht-stage-canvas">
             <Canvas
-              dpr={store.pixelArt ? showroomDpr(store.quality, true, store.pixelSize) : [1, 1.5]}
+              dpr={showroomDpr(store.quality, true, store.pixelSize)}
               camera={{ position: [11, 4.5, 9.5], fov: 24 }}
               gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
               onCreated={({ scene, camera, gl }) => { window.__hangar3d = { scene, camera, gl } }}
@@ -392,10 +409,22 @@ export default function Hangar() {
             <span className="ht-stage-top-prefix">FLIGHTLINE 01 <span className="ht-sep">//</span></span>
             <b>READY</b>
           </div>
+          <button
+            type="button"
+            className="ht-view-toggle"
+            onClick={() => store.setHangarView(store.hangarView === 'auto' ? 'fixed' : 'auto')}
+            aria-label={`Hangar view: ${store.hangarView === 'auto' ? 'auto rotate' : 'fixed'}. Click to change`}
+            aria-pressed={store.hangarView === 'auto'}
+          >
+            {store.hangarView === 'auto'
+              ? <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              : <Lock className="w-3 h-3" aria-hidden="true" />}
+            <span>{store.hangarView === 'auto' ? 'AUTO ROTATE' : 'FIXED'}</span>
+          </button>
           <div className="ht-stage-bottom-left">
             <p className="ht-eyebrow">AIRFRAME 0{previewAc.id + 1} <span className="ht-sep">·</span> {previewOwned ? (previewAc.id === selectedAircraft ? 'EQUIPPED' : 'OWNED') : 'FOR SALE'}</p>
             <h2>{previewAc.name}</h2>
-            <p className="ht-hint"><RotateCcw className="w-3 h-3" aria-hidden="true" /> DRAG TO INSPECT HULL <span className="ht-sep">·</span> AUTO-ROTATE</p>
+            <p className="ht-hint"><RotateCcw className="w-3 h-3" aria-hidden="true" /> DRAG TO INSPECT HULL <span className="ht-sep">·</span> {store.hangarView === 'auto' ? 'AUTO-ROTATE' : 'FIXED VIEW'}</p>
           </div>
           <div className="ht-stage-bottom-right">
             <SegBar label="AIRSPEED" value={Math.round(113 * telemetry[0].value)} max={190} unit=" KM/H" />
@@ -582,7 +611,6 @@ export default function Hangar() {
                 <>
                   <div className="ht-section-label">GRAPHICS & PRESENTATION</div>
                   <SettingRow label="RENDER QUALITY" value={store.quality.toUpperCase()} active={store.quality !== 'auto'} onClick={() => store.setQuality(store.quality === 'auto' ? 'high' : store.quality === 'high' ? 'low' : 'auto')} />
-                  <SettingRow label="PIXEL ART" value={store.pixelArt ? 'ON' : 'OFF'} active={store.pixelArt} onClick={() => store.setPixelArt(!store.pixelArt)} />
                   <SettingRow label="PIXEL SCALE" value={`${store.pixelSize}×`} onClick={() => store.setPixelSize(store.pixelSize === 3 ? 1 : store.pixelSize + 1)} />
                   <SettingRow label="HIGH CONTRAST" value={store.highContrast ? 'ON' : 'OFF'} active={store.highContrast} onClick={() => store.setHighContrast(!store.highContrast)} />
                   <SettingRow label="MOTION" value={store.reduceMotion ? 'REDUCED' : 'FULL'} active={store.reduceMotion} onClick={() => store.setReduceMotion(!store.reduceMotion)} />
@@ -593,6 +621,8 @@ export default function Hangar() {
 
               {drawerTab === 'reticle' && (
                 <>
+                  <div className="ht-section-label">LIVE PREVIEW</div>
+                  <ReticlePreview />
                   <div className="ht-section-label">AIM ASSIST</div>
                   <SettingRow label="AIM ASSIST" value={store.aimAssist ? 'ENGAGED' : 'OFF'} active={store.aimAssist} onClick={() => store.setAimAssist(!store.aimAssist)} />
                   <SettingRow label="ASSIST STYLE" value={store.aimAssistStyle.toUpperCase()} onClick={() => {
