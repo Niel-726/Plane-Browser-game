@@ -20,3 +20,29 @@ export function advanceAltitude(altitude, keys, dt) {
   const step = Math.min(Math.max(Number(dt) || 0, 0), MAX_FRAME_DT)
   return altitude + verticalVelocity(keys) * step
 }
+
+// Airplane-style flight: W/S set a climb/dive pitch and the aircraft flies
+// along its nose. Keeping the tilt modest (±24°) avoids the hovering look of
+// a direct vertical translation while still giving a clear climb/dive pose.
+export const MAX_PITCH = 0.32
+// Diving is deliberately steeper than climbing: gravity assists the descent,
+// so S should get the player down noticeably faster than W gets them up.
+export const DIVE_PITCH = 0.5
+export const DIVE_SPEED_BOOST = 1.18
+export const PITCH_RESPONSE = 4.5
+
+export function pitchTarget(keys) {
+  if (keys?.KeyW) return MAX_PITCH
+  if (keys?.KeyS) return -DIVE_PITCH
+  return 0
+}
+
+export function diving(keys) {
+  return Boolean(keys?.KeyS) && !keys?.KeyW
+}
+
+export function advancePitch(current, keys, dt) {
+  const step = Math.min(Math.max(Number(dt) || 0, 0), MAX_FRAME_DT)
+  const target = pitchTarget(keys)
+  return current + (target - current) * (1 - Math.exp(-PITCH_RESPONSE * step))
+}

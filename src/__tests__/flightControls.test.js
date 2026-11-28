@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CLIMB_PITCH, CLIMB_RATE, advanceAltitude, verticalVelocity, visualPitch } from '../game/flightControls.js'
+import {
+  CLIMB_PITCH, CLIMB_RATE, DIVE_PITCH, DIVE_SPEED_BOOST, MAX_PITCH,
+  advanceAltitude, advancePitch, diving, pitchTarget, verticalVelocity, visualPitch,
+} from '../game/flightControls.js'
 
 describe('direct vertical flight', () => {
   it('W climbs and S descends at a steady rate', () => {
@@ -29,5 +32,31 @@ describe('direct vertical flight', () => {
     expect(visualPitch(CLIMB_RATE)).toBe(CLIMB_PITCH)
     expect(visualPitch(-CLIMB_RATE)).toBe(-CLIMB_PITCH)
     expect(visualPitch(0)).toBe(0)
+  })
+})
+
+describe('airplane-style climb and dive', () => {
+  it('W sets a climb pitch and S a steeper dive pitch, releasing levels out', () => {
+    expect(pitchTarget({ KeyW: true })).toBe(MAX_PITCH)
+    expect(pitchTarget({ KeyS: true })).toBe(-DIVE_PITCH)
+    expect(Math.abs(DIVE_PITCH)).toBeGreaterThan(MAX_PITCH)
+    expect(pitchTarget({})).toBe(0)
+  })
+
+  it('gravitates toward a faster descent', () => {
+    expect(diving({ KeyS: true })).toBe(true)
+    expect(diving({ KeyW: true })).toBe(false)
+    expect(diving({ KeyW: true, KeyS: true })).toBe(false)
+    expect(DIVE_SPEED_BOOST).toBeGreaterThan(1)
+  })
+
+  it('eases toward the target pitch without snapping', () => {
+    let pitch = 0
+    for (let i = 0; i < 20; i++) pitch = advancePitch(pitch, { KeyW: true }, 0.05)
+    expect(pitch).toBeGreaterThan(0.3)
+    expect(pitch).toBeLessThanOrEqual(MAX_PITCH)
+    const level = advancePitch(pitch, {}, 0.05)
+    expect(level).toBeLessThan(pitch)
+    expect(level).toBeGreaterThan(0)
   })
 })

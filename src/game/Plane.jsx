@@ -12,10 +12,15 @@ import { resolvePlaneCollision, pushOutOfBuilding } from './buildingCollision.js
 import { useQualityTier } from './quality.js'
 import AircraftRenderer from './AircraftRenderer.jsx'
 
-import { verticalVelocity, visualPitch } from './flightControls.js'
+import { advancePitch, MAX_PITCH, DIVE_PITCH, DIVE_SPEED_BOOST, diving } from './flightControls.js'
+import {
+  EVADE_DISTANCE, EVADE_DURATION, evadeDirection, evadeEase, evadeBank,
+  evadeLift, advanceEvade,
+} from './evadeMotion.js'
 
 const _forward = new THREE.Vector3()
-const _moveForward = new THREE.Vector3()
+const _evadeSide = new THREE.Vector3()
+const _camForward = new THREE.Vector3()
 const _behind = new THREE.Vector3()
 const _desiredCam = new THREE.Vector3()
 const _lookTarget = new THREE.Vector3()
@@ -94,6 +99,7 @@ export default function Plane() {
   }), [])
   useEffect(() => () => gunGlowMat.dispose(), [gunGlowMat])
   const camTilt = useRef({ roll: 0, pitch: 0 })
+  const evade = useRef({ t: 0, dir: 0, startRoll: 0 })
   // The hangar camera starts over the city centre. On the first playing frame
   // place the chase camera directly at its follow position instead of lerping
   // through buildings (which produced a black opening frame).
@@ -131,8 +137,8 @@ export default function Plane() {
       if (e.code === 'KeyF') gameRef.rocketRequested = true // Skyfang: F = sky rockets
       if (e.code === 'KeyC') store().cycleCamera() // C = camera view
       if (e.code === 'KeyR') gameRef.recenterRequested = true // R = recenter
-      if (e.code === 'KeyQ') gameRef.evasiveRequested = -1 // Q = evasive roll left
-      if (e.code === 'KeyE') gameRef.evasiveRequested = 1 // E = evasive roll right
+      const evadeDir = evadeDirection(e.code)
+      if (evadeDir !== 0) gameRef.evasiveRequested = evadeDir // Q left, E right
     }
     const onUp = (e) => { if (e.code in gameRef.keys) gameRef.keys[e.code] = false }
     const onMouseMove = (e) => {
@@ -211,40 +217,70 @@ export default function Plane() {
       gameRef.boost = Math.min(100, gameRef.boost + (14 + engineLvl * 3) * (1 + boostBonus) * clampedDt)
     }
 
-    // Evasive roll Q/E
+    // Evasive rollover: E slides right, Q slides left. The slide is eased over
+    // EVADE_DURATION and paired with one smooth bank into the dodge and back.
     gameRef.evasiveCd -= clampedDt
-    if (gameRef.evasiveRequested !== 0 && gameRef.evasiveCd <= 0) {
-      gameRef.evasiveTime = 0.55
-      gameRef.evasiveCd = 2.5
+    if (gameRef.evasiveRequested !== 0 && gameRef.evasiveCd <= 0 && evade.current.dir === 0) {
+      evade.current.t = 0
+      evade.current.dir = gameRef.evasiveRequested
+      // Continue from the current bank (A/D may already have rolled the plane)
+      // so the evade never snaps the airframe back to level on trigger.
+      evade.current.startRoll = g.rotation.z
+      gameRef.evasiveTime = EVADE_DURATION
+      gameRef.evasiveCd = 1.8
       gameRef.evasiveDir = gameRef.evasiveRequested
       gameRef.evadeInvuln = 0.8 // brief fireball immunity while dodging
-      // Lateral dodge impulse (real movement, not just visual roll)
-      _forward.set(0, 0, -1).applyQuaternion(g.quaternion)
-      const side = new THREE.Vector3(-_forward.z, 0, _forward.x) // right vector
-      g.position.addScaledVector(side, gameRef.evasiveDir * 14)
-      g.position.y += 3
     }
     gameRef.evadeInvuln = Math.max(0, (gameRef.evadeInvuln || 0) - clampedDt)
     gameRef.evasiveRequested = 0
-    if (gameRef.evasiveTime > 0) {
-      gameRef.evasiveTime -= clampedDt
-      g.rotation.z += (gameRef.evasiveDir || 1) * 11 * clampedDt
-      if (gameRef.evasiveTime <= 0) g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 8, clampedDt) // settle, no snap
+
+    if (evade.current.dir !== 0) {
+      const previous = evade.current.t
+      evade.current.t = advanceEvade(previous, clampedDt)
+      const u = evade.current.t / EVADE_DURATION
+      const previousU = previous / EVADE_DURATION
+      // Dodge along the level right vector (yaw only). Deriving it from the
+      // full quaternion made the direction swing around as the plane rolled.
+      _evadeSide.set(Math.cos(g.rotation.y), 0, -Math.sin(g.rotation.y))
+      // A/D still contribute while evading: nudge the bank the roll starts
+      // from so manual roll and the Q/E dodge work together.
+      if (k.KeyA || k.ArrowLeft) evade.current.startRoll += 1.9 * clampedDt
+      else if (k.KeyD || k.ArrowRight) evade.current.startRoll -= 1.9 * clampedDt
+      // Cap per-frame displacement so a stalled frame cannot teleport the
+      // plane sideways; the remaining slide simply finishes on later frames.
+      const slide = THREE.MathUtils.clamp(
+        (evadeEase(u) - evadeEase(previousU)) * EVADE_DISTANCE, -0.4, 0.4,
+      )
+      const lift = THREE.MathUtils.clamp(evadeLift(u) - evadeLift(previousU), -0.2, 0.2)
+      g.position.addScaledVector(_evadeSide, evade.current.dir * slide)
+      g.position.y += lift
+      g.rotation.z = evade.current.startRoll + evadeBank(u, evade.current.dir)
+      gameRef.evasiveTime = EVADE_DURATION - evade.current.t
+      if (evade.current.t >= EVADE_DURATION) {
+        evade.current.dir = 0
+        gameRef.evasiveTime = 0
+        // 2π is visually identical to the starting bank; returning to that
+        // value keeps A/D roll continuous when the keys are still held.
+        g.rotation.z = evade.current.startRoll
+      }
     } else {
       // FREE AIM: mouse moves ONLY the reticle — plane never chases it.
-      // W/S fly the plane up/down directly. The nose tilt below is cosmetic
-      // feedback and is deliberately NOT used for movement, so a climb or
-      // descent holds its course while you shoot a dragon beside you.
-      const vertical = verticalVelocity(k)
-      g.position.y += vertical * clampedDt
-      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, visualPitch(vertical), 6, clampedDt)
+      // W/S fly the aircraft along its nose: a climb or dive is a real flight
+      // path, not a vertical hover with a cosmetic nose tilt.
+      g.rotation.x = advancePitch(g.rotation.x, k, clampedDt)
       if (k.KeyA || k.ArrowLeft) g.rotation.z += 1.9 * clampedDt
       else if (k.KeyD || k.ArrowRight) g.rotation.z -= 1.9 * clampedDt
       else g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 2.5, clampedDt)
       g.rotation.z = THREE.MathUtils.clamp(g.rotation.z, -1.1, 1.1)
     }
-    g.rotation.y += g.rotation.z * 1.0 * clampedDt
-    g.rotation.x = THREE.MathUtils.clamp(g.rotation.x, -0.75, 0.75)
+    // The barrel roll is its own animation: don't let its 360° Z rotation
+    // bleed into yaw, control surfaces or the camera roll.
+    const controlRoll = evade.current.dir !== 0 ? 0 : g.rotation.z
+    // Hold the bank the player had when the evade started. Following the full
+    // 360° spin would whip the view around; snapping to zero would jump it.
+    const cameraRoll = evade.current.dir !== 0 ? evade.current.startRoll : controlRoll
+    g.rotation.y += controlRoll * 1.0 * clampedDt
+    g.rotation.x = THREE.MathUtils.clamp(g.rotation.x, -DIVE_PITCH, MAX_PITCH)
 
     // Recenter R: level out, head back to the city
     if (gameRef.recenterRequested) {
@@ -260,12 +296,11 @@ export default function Plane() {
     }
 
     const precisionMul = gameRef.precision ? 0.55 : 1
-    const speed = 40 * ac.speed * (1 + engineLvl * 0.08) * (0.55 + gameRef.throttle * 0.75) * (wantBoost ? 1.8 : 1) * precisionMul
-    // Travel follows heading only — visual pitch must not bend the flight path.
-    _moveForward.set(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y))
-    g.position.addScaledVector(_moveForward, speed * clampedDt)
-    // Keep the full-orientation forward for rocket spawn, exhaust and AI "six".
+    const speed = 40 * ac.speed * (1 + engineLvl * 0.08) * (0.55 + gameRef.throttle * 0.75)
+      * (wantBoost ? 1.8 : 1) * (diving(k) ? DIVE_SPEED_BOOST : 1) * precisionMul
+    // Fly along the full orientation so a climb/dive is an airplane manoeuvre.
     _forward.set(0, 0, -1).applyQuaternion(g.quaternion)
+    g.position.addScaledVector(_forward, speed * clampedDt)
 
     // Restriction: hard arena radius 650m around the city - soft warning at
     // 580m, hard clamp at 650m.
@@ -310,8 +345,8 @@ export default function Plane() {
     dampSurface(flapL, 'x', g.rotation.x * 0.6, clampedDt)
     dampSurface(flapR, 'x', g.rotation.x * 0.6, clampedDt)
     // Aileron differential (opposite deflection per wing, from roll)
-    dampSurface(flapL, 'z', g.rotation.z * 0.35, clampedDt)
-    dampSurface(flapR, 'z', -g.rotation.z * 0.35, clampedDt)
+    dampSurface(flapL, 'z', controlRoll * 0.35, clampedDt)
+    dampSurface(flapR, 'z', -controlRoll * 0.35, clampedDt)
     dampSurface(elevRef, 'x', g.rotation.x * 0.7, clampedDt)
     dampSurface(rudderRef, 'y', THREE.MathUtils.clamp(g.rotation.z * 0.5, -0.4, 0.4), clampedDt)
     // Wing-tip vortex condensation in high-G / boost
@@ -374,6 +409,10 @@ export default function Plane() {
         blocker = blocked()
       }
     }
+    // Camera framing stays level with the horizon: a climb pitches the nose
+    // visually, but the chase view must not tilt up and make it look like the
+    // aircraft is pointing at the back of the screen.
+    _camForward.set(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y))
     if (cameraMode === 1) {
       // Close: low close-chase just behind/above canopy — plane fills frame, no clipping inside fuselage
       _behind.set(-_forward.x, 0, -_forward.z)
@@ -382,10 +421,11 @@ export default function Plane() {
       _desiredCam.set(g.position.x + _behind.x * 13, g.position.y + 5.5, g.position.z + _behind.z * 13)
       clearCamera()
       follow(1 - Math.pow(0.0001, clampedDt))
-      _lookTarget.copy(g.position).addScaledVector(_forward, 45)
-      state.camera.up.set(_forward.x * 0.3, 1, _forward.z * 0.3) // tilt up-vector with heading to avoid flip
+      _lookTarget.copy(g.position).addScaledVector(_camForward, 45)
+      _lookTarget.y = g.position.y + 2
+      state.camera.up.set(_camForward.x * 0.3, 1, _camForward.z * 0.3) // tilt up-vector with heading to avoid flip
       state.camera.lookAt(_lookTarget)
-      state.camera.rotateZ(-g.rotation.z * 0.45)
+      state.camera.rotateZ(-cameraRoll * 0.45)
     } else if (cameraMode === 2) {
       // Wide: follow the PLANE from high behind (was staring at city centre — disorienting)
       _behind.set(-_forward.x, 0, -_forward.z)
@@ -394,7 +434,8 @@ export default function Plane() {
       _desiredCam.set(g.position.x + _behind.x * 55, g.position.y + 38, g.position.z + _behind.z * 55)
       clearCamera()
       follow(1 - Math.pow(0.01, clampedDt))
-      _lookTarget.copy(g.position).addScaledVector(_forward, 20)
+      _lookTarget.copy(g.position).addScaledVector(_camForward, 20)
+      _lookTarget.y = g.position.y + 4
       state.camera.up.set(0, 1, 0)
       state.camera.lookAt(_lookTarget)
     } else {
@@ -402,19 +443,23 @@ export default function Plane() {
       _behind.set(-_forward.x, 0, -_forward.z)
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
-      _desiredCam.set(g.position.x + _behind.x * 18 + shakeX, g.position.y + 7.5 + shakeY, g.position.z + _behind.z * 18)
+      // Lower chase height + a slightly downward look target keeps the
+      // aircraft near the middle of the view instead of hugging the bottom.
+      _desiredCam.set(g.position.x + _behind.x * 18 + shakeX, g.position.y + 5.5 + shakeY, g.position.z + _behind.z * 18)
       clearCamera()
       follow(1 - Math.pow(0.005, clampedDt))
-      _lookTarget.copy(g.position).addScaledVector(_forward, 8)
-      _lookTarget.y = g.position.y
+      _lookTarget.copy(g.position).addScaledVector(_camForward, 10)
+      _lookTarget.y = g.position.y - 2.5
       state.camera.up.set(0, 1, 0)
       // Look-ahead toward reticle (20% weight) for aiming feel
       _lookTarget.x += (gameRef.reticleX || 0) * 3
       _lookTarget.y += (gameRef.reticleY || 0) * 2
       state.camera.lookAt(_lookTarget)
       // Camera tilt lag: catches up ~120 ms after plane roll/pitch
-      camTilt.current.roll = THREE.MathUtils.damp(camTilt.current.roll, -g.rotation.z * 0.35, 8, clampedDt)
-      camTilt.current.pitch = THREE.MathUtils.damp(camTilt.current.pitch, -g.rotation.x * 0.15, 8, clampedDt)
+      camTilt.current.roll = THREE.MathUtils.damp(camTilt.current.roll, -cameraRoll * 0.35, 8, clampedDt)
+      // Keep the camera pitch level — tilting with the climbing nose makes the
+      // aircraft look like it is pointing up the screen.
+      camTilt.current.pitch = THREE.MathUtils.damp(camTilt.current.pitch, 0, 8, clampedDt)
       state.camera.rotateZ(camTilt.current.roll)
       state.camera.rotateX(camTilt.current.pitch)
     }

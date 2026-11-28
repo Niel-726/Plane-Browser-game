@@ -209,7 +209,7 @@ export default function Hangar() {
       {/* ── TOP COMMAND BAR ─────────────────────────────────────── */}
       <header className="ht-header ht-bevel">
         <div className="ht-brand">
-          <div className="ht-emblem"><Plane className="w-6 h-6" aria-hidden="true" /></div>
+          <img className="ht-emblem ht-emblem-art" src="/app-icon.webp" alt="Dragon Defense" />
           <div className="ht-brand-copy">
             <p className="ht-eyebrow">AERIAL DEFENSE COMMAND <span className="ht-sep">//</span> FLIGHTLINE 01</p>
             <p className="ht-wordmark">DRAGON <span>DEFENSE</span><small>FLIGHT SIMULATOR</small></p>

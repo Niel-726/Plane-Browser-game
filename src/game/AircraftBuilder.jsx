@@ -214,6 +214,11 @@ function airframeMaterials(spec, paintColor, trim, pixelArt, tier) {
     emissive: pixelArt ? '#000000' : trim, emissiveIntensity: pixelArt ? 0 : 0.06,
   })
   const rubber = new THREE.MeshStandardMaterial({ color: '#14171a', metalness: 0.08, roughness: 0.9 })
+  // Prop blades are lighter than tire rubber — pure black blades read as a
+  // helicopter rotor when seen above the nose during a climb.
+  const prop = new THREE.MeshStandardMaterial({
+    color: pixelArt ? palette.shade : '#4c4a44', metalness: 0.12, roughness: 0.6,
+  })
   const leather = new THREE.MeshStandardMaterial({ color: '#4a3326', metalness: 0.04, roughness: 0.85 })
   const glass = new THREE.MeshPhysicalMaterial({
     color: GLASS, metalness: 0.1, roughness: 0.15,
@@ -239,7 +244,7 @@ function airframeMaterials(spec, paintColor, trim, pixelArt, tier) {
   const ordnanceTip = new THREE.MeshStandardMaterial({ color: '#2a2d34', metalness: 0.6, roughness: 0.4 })
 
   const mats = {
-    paint, light, metal, frame, gunmetal, exhaust, trim: trimMat, rubber, leather,
+    paint, light, metal, frame, gunmetal, exhaust, trim: trimMat, rubber, prop, leather,
     glass, lensRed, lensGreen, soot, insigniaBlue, insigniaWhite, insigniaRed,
     ordnance, ordnanceTip,
   }
@@ -999,7 +1004,7 @@ function Propulsion({ spec, mats, propRef, blurRef, pixelArt, tier }) {
           return (
             <mesh
               key={i} castShadow position={[Math.sin(angle) * 0.06, Math.cos(angle) * 0.06, 0.02]}
-              rotation={[0, 0, -angle]} geometry={bladeGeo} material={mats.rubber} dispose={null}
+              rotation={[0, 0, -angle]} geometry={bladeGeo} material={mats.prop} dispose={null}
             />
           )
         })}
@@ -1012,7 +1017,7 @@ function Propulsion({ spec, mats, propRef, blurRef, pixelArt, tier }) {
           material={mats.metal} dispose={null}
         />
       </group>
-      {!pixelArt && tier.postFx && (
+      {!pixelArt && (
         <mesh ref={blurRef} position={[0, 0, propZ + 0.02]} renderOrder={2} dispose={null}>
           <circleGeometry args={[spec.prop.length * 0.95, 32]} />
           <meshBasicMaterial
@@ -1092,7 +1097,9 @@ function ProceduralAircraftModel({
 
   useFrame(() => {
     if (!blurRef.current) return
-    const t = THREE.MathUtils.clamp((gameRef.throttle || 0) - 0.5, 0, 0.5) * 0.72
+    // Start the blur at cruise throttle so the propeller reads as a spinning
+    // disc instead of two helicopter-like blades during climb/dive.
+    const t = 0.45 + THREE.MathUtils.clamp((gameRef.throttle || 0) - 0.4, 0, 0.6) * 0.5
     blurRef.current.material.opacity = reduceMotion ? 0 : t
   })
 
