@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { MISSIONS } from './config/missions.js'
 import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
+import { ENDLESS_XP_CAP, rankPerks } from './config/pilotRanks.js'
 
 const SAVE_KEY = 'protectCitySave_v1'
 const LEGACY_KEY = 'dragonDefenseUnlocked'
@@ -169,6 +170,9 @@ export const useGameStore = create((set, get) => {
     isEndless: false,
     cityHealth: 100, cityMaxHealth: 100,
     dragonsLeft: 0, timeLeft: 0, kills: 0, runCoins: 0,
+    // XP earned in the current endless sortie. Session-only: never persisted,
+    // so adding it requires no save migration (existing xp values stay valid).
+    runXp: 0,
     planeHealth: 100, planeMaxHealth: 100,
     throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: 12,
     paused: false, showAnalyst: true, showDebug: false,
@@ -243,7 +247,7 @@ export const useGameStore = create((set, get) => {
     cycleCamera: () => set({ cameraMode: (get().cameraMode + 1) % 3 }),
     startMission: (mission, endless = false) => {
       const ac = AIRCRAFT[get().selectedAircraft] || AIRCRAFT[0]
-      const planeMax = ac.health + get().upgrades.armor * 25
+      const planeMax = ac.health + get().upgrades.armor * 25 + (rankPerks(get().xp).armorBonus || 0)
       let tutorial = false
       try {
         if ((mission.id === 1 || mission.id === 4) && !localStorage.getItem('skyfangTutorialSeen_' + mission.id)) tutorial = true
@@ -253,7 +257,7 @@ export const useGameStore = create((set, get) => {
         cityHealth: mission.cityHealth, cityMaxHealth: mission.cityHealth,
         dragonsLeft: mission.endless ? 0 : mission.dragonCount,
         timeLeft: mission.endless ? 0 : mission.timeLimit,
-        kills: 0, runCoins: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
+        kills: 0, runCoins: 0, runXp: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
         throttle: 0.65, boost: 100, rocketCd: 0, paused: false, showDebug: false, cameraMode: 0, showTutorial: tutorial,
         runId: get().runId + 1,
         career: { ...get().career, sorties: get().career.sorties + 1 },
@@ -283,7 +287,23 @@ export const useGameStore = create((set, get) => {
     toggleAnalyst: () => set({ showAnalyst: !get().showAnalyst }),
     toggleDebug: () => set({ showDebug: !get().showDebug }),
 
-    earnCoins: (n) => apply({ coins: get().coins + n, runCoins: get().runCoins + n, xp: get().xp + n }),
+    // XP is earned 1:1 with combat credits. The PILOT rank adds a credit bonus
+    // to both; endless runs cap only the XP side so ranks cannot be farmed in
+    // one sitting (credits stay uncapped, as before).
+    earnCoins: (n) => {
+      const amount = Math.max(0, Math.round(Number(n) || 0))
+      if (!amount) return
+      const perks = rankPerks(get().xp)
+      const earned = Math.round(amount * (1 + (perks.creditBonus || 0)))
+      const runXp = get().runXp || 0
+      const xpGain = get().isEndless ? Math.min(earned, Math.max(0, ENDLESS_XP_CAP - runXp)) : earned
+      apply({
+        coins: get().coins + earned,
+        runCoins: get().runCoins + earned,
+        xp: get().xp + xpGain,
+        runXp: runXp + xpGain,
+      })
+    },
     addCoins: (n) => apply({ coins: get().coins + n }),
 
     buyUpgrade: (key, aircraftId) => {

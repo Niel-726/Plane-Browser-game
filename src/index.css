@@ -1045,6 +1045,10 @@ html, body {
 .ht-drawer-callout { padding: 12px; background: rgba(245, 185, 66, 0.07); box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.25); }
 .ht-drawer-callout h3 { margin: 4px 0 8px; font-size: 26px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; color: var(--hud-amber); }
 .ht-drawer-callout .ht-mono { display: block; margin-top: 7px; font-size: 9px; color: var(--hud-muted); }
+.ht-rank-perks { display: flex; flex-direction: column; gap: 3px; margin-top: 9px; }
+.ht-rank-perks span { font-family: var(--hud-mono); font-size: 9px; line-height: 1.35; color: var(--hud-dim); opacity: 0.55; }
+.ht-rank-perks span.unlocked { color: var(--hud-muted); opacity: 1; }
+.ht-rank-perks b { font-weight: 500; color: inherit; }
 .ht-record-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 10px; }
 .ht-record-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 9px; background: rgba(255, 255, 255, 0.025); box-shadow: inset 0 0 0 1px var(--hud-line); }
 .ht-record-grid span { font-family: var(--hud-mono); font-size: 8px; letter-spacing: 0.08em; color: var(--hud-dim); }

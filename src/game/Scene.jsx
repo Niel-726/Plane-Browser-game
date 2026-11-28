@@ -10,6 +10,7 @@ import ParticleBurst from './ParticleBurst.jsx'
 import { gameRef, resetGameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT, difficultyMods, bossForMission, weatherForMission } from '../config/aircraft.js'
+import { rankPerks } from '../config/pilotRanks.js'
 import { calcDragonHp, mapConfig } from './balance.js'
 import { GUN_HEAT, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
 import { fireDrainPerSecond } from './fire.js'
@@ -101,12 +102,13 @@ export default function Scene() {
     const ac = AIRCRAFT[store.selectedAircraft] || AIRCRAFT[0]
     const gunLvl = store.upgrades.gun
     const rocketLvl = store.upgrades.rocket
-    const gunDamage = ac.gunDamage * (1 + gunLvl * 0.3)
+    const perks = rankPerks(store.xp)
+    const gunDamage = ac.gunDamage * (1 + gunLvl * 0.3) * (1 + (perks.gunBonus || 0))
     // Balance pass: let every gun level change cadence (old 0.08s floor made
     // levels 4-5 purely numerical on most aircraft).
     const fireRate = Math.max(0.06, ac.fireRate - gunLvl * 0.01)
     const gunCooling = gunCoolRate(gunLvl)
-    const rocketCdMax = Math.max(6, 12 - rocketLvl * 1.2)
+    const rocketCdMax = Math.max(6, (12 - rocketLvl * 1.2) * (1 - (perks.rocketSpeed || 0)))
     const rocketCd = Math.round(Math.max(0, gameRef.rocketCd) * 10) / 10
     if (store.rocketCd !== rocketCd) store.setRocketCd(rocketCd)
 

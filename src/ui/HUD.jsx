@@ -440,7 +440,7 @@ export default function HUD() {
       {!gameRef.mouseControl && !paused && (
         <div className="hud-prompt hud-bevel" role="alert">
           <p><MousePointer className="w-5 h-5" aria-hidden="true" /> FREE AIM — MOVE MOUSE TO AIM</p>
-          <span>Mouse = free reticle only · W/S pitch · A/D roll · LMB fire</span>
+          <span>Mouse = free reticle only · W climb / S descend · A/D roll · LMB fire</span>
         </div>
       )}
 
@@ -456,7 +456,7 @@ export default function HUD() {
             <li><MousePointer className="w-3 h-3" aria-hidden="true" /> LMB (hold): fire machine guns — watch the heat bar, bursts cool it</li>
             <li><Target className="w-3 h-3" aria-hidden="true" /> RMB (hold): precision aim — slower, zoomed</li>
             <li><Zap className="w-3 h-3" aria-hidden="true" /> F: sky rockets {mission.id >= 4 ? '(unlocked!)' : '(from mission 4)'}</li>
-            <li><Move className="w-3 h-3" aria-hidden="true" /> W/S: pitch · ↑/↓ or wheel: throttle · A/D: roll · Q/E: evade · Shift: boost</li>
+            <li><Move className="w-3 h-3" aria-hidden="true" /> W: climb · S: descend (holds altitude) · ↑/↓ or wheel: throttle · A/D: roll · Q/E: evade · Shift: boost</li>
             <li><Eye className="w-3 h-3" aria-hidden="true" /> C: camera ({CAM_NAMES[cameraMode]}) · R: recenter · Esc/P: pause</li>
           </ul>
         </div>
@@ -603,7 +603,7 @@ export default function HUD() {
         <div className="hud-hints" aria-hidden="true">
           <span className="hud-keycap"><span className="hud-kbd">LMB</span> FIRE</span>
           <span className="hud-keycap"><span className="hud-kbd">RMB</span> PREC</span>
-          <span className="hud-keycap"><span className="hud-kbd">W</span><span className="hud-kbd">S</span> PITCH</span>
+          <span className="hud-keycap"><span className="hud-kbd">W</span><span className="hud-kbd">S</span> ALTITUDE</span>
           <span className="hud-keycap"><span className="hud-kbd">SHIFT</span> BOOST</span>
           <span className="hud-keycap"><span className="hud-kbd">R</span> RECENTER</span>
         </div>

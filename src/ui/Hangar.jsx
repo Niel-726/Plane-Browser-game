@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { MISSIONS } from '../config/missions.js'
 import { useGameStore, ZERO_UPGRADES } from '../store.js'
 import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/aircraft.js'
+import { RANKS, pilotRank as rankFor } from '../config/pilotRanks.js'
 import PlanePreview from '../game/PlanePreview.jsx'
 import { showroomDpr } from '../game/quality.js'
 import MissionMap from './MissionMap.jsx'
@@ -23,30 +24,6 @@ const REGION_STYLE = {
 }
 
 const UPGRADE_ICONS = { gun: Target, armor: Shield, engine: Zap, rocket: ArrowUpRight }
-
-const RANKS = [
-  { name: 'CADET', min: 0 },
-  { name: 'PILOT', min: 250 },
-  { name: 'FLIGHT LEAD', min: 750 },
-  { name: 'ACE', min: 1500 },
-  { name: 'COMMANDER', min: 3000 },
-  { name: 'LEGEND', min: 6000 },
-]
-
-function rankFor(xp) {
-  let i = 0
-  for (let r = 0; r < RANKS.length; r++) if (xp >= RANKS[r].min) i = r
-  const current = RANKS[i]
-  const next = RANKS[i + 1]
-  const start = current.min
-  const end = next ? next.min : start + 2000
-  return {
-    name: current.name,
-    next: next ? next.name : 'MAX RANK',
-    pct: Math.max(3, Math.min(100, Math.round(((xp - start) / (end - start)) * 100))),
-    toGo: Math.max(0, end - xp),
-  }
-}
 
 // Frames the preview plane at any canvas size. The canvas now fills the
 // viewport, so the aircraft becomes the centrepiece of the whole hangar.
@@ -578,6 +555,13 @@ export default function Hangar() {
                     <h3>{rank.name}</h3>
                     <div className="ht-xp-bar"><i style={{ width: `${rank.pct}%` }} /></div>
                     <p className="ht-mono">{xp.toLocaleString()} XP <span className="ht-sep">/</span> {rank.toGo.toLocaleString()} TO {rank.next}</p>
+                    <div className="ht-rank-perks" aria-label="Pilot rank perks">
+                      {RANKS.filter((r) => r.summary !== 'No pilot perks yet').map((r) => (
+                        <span key={r.name} className={r.min <= rank.min ? 'unlocked' : ''}>
+                          <b>{r.name}</b> {r.summary}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                   <div className="ht-record-grid">
                     <div><span>SORTIES FLOWN</span><b className="ht-mono">{career.sorties}</b></div>

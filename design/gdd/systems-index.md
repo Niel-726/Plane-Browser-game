@@ -29,7 +29,7 @@ Threat Telegraph System, which are MVP-tier alongside the reticle lock they supp
 | 2 | Quality Tier System (inferred) | Core | MVP | Approved | design/gdd/quality-tier-system.md | — |
 | 3 | Save Schema & Migration | Persistence | MVP | Approved | design/gdd/save-schema-migration.md | — |
 | 4 | Flight Controller & Camera (inferred) | Core | Vertical Slice | Not Started | — | Game State Machine |
-| 5 | Credit/XP Faucets & Sinks | Economy | Vertical Slice | Not Started | — | Game State Machine, Save Schema & Migration |
+| 5 | Credit/XP Faucets & Sinks | Economy | Vertical Slice | Approved | design/gdd/credit-xp-faucets-sinks.md | Game State Machine, Save Schema & Migration |
 | 6 | Settings Persistence (inferred) | Persistence | Alpha | Not Started | — | Save Schema & Migration |
 | 7 | Difficulty Modifier System | Gameplay | Vertical Slice | Not Started | — | Game State Machine |
 | 8 | City Damage, Fire & Drain | Gameplay | Vertical Slice | Not Started | — | Game State Machine |
@@ -170,11 +170,11 @@ Threat Telegraph System, which are MVP-tier alongside the reticle lock they supp
 | Metric | Count |
 |--------|-------|
 | Total systems identified | 21 |
-| Design docs started | 8 |
-| Design docs reviewed | 8 |
-| Design docs approved | 8 |
+| Design docs started | 9 |
+| Design docs reviewed | 9 |
+| Design docs approved | 9 |
 | MVP systems designed | 8/8 |
-| Vertical Slice systems designed | 0/8 |
+| Vertical Slice systems designed | 1/8 |
 
 ---
 

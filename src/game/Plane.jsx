@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
+import { rankPerks } from '../config/pilotRanks.js'
 import { mapConfig } from './balance.js'
 import { GUN_HEAT } from './weapons.js'
 import { pointInAnyBuilding, firstBuildingHitT } from './projectileOcclusion.js'
@@ -11,7 +12,10 @@ import { resolvePlaneCollision, pushOutOfBuilding } from './buildingCollision.js
 import { useQualityTier } from './quality.js'
 import AircraftRenderer from './AircraftRenderer.jsx'
 
+import { verticalVelocity, visualPitch } from './flightControls.js'
+
 const _forward = new THREE.Vector3()
+const _moveForward = new THREE.Vector3()
 const _behind = new THREE.Vector3()
 const _desiredCam = new THREE.Vector3()
 const _lookTarget = new THREE.Vector3()
@@ -202,7 +206,10 @@ export default function Plane() {
     const wantBoost = k.ShiftLeft && gameRef.boost > 1
     gameRef.boosting = wantBoost
     if (wantBoost) gameRef.boost = Math.max(0, gameRef.boost - 32 * clampedDt)
-    else gameRef.boost = Math.min(100, gameRef.boost + (14 + engineLvl * 3) * clampedDt)
+    else {
+      const boostBonus = rankPerks(store.xp).boostBonus || 0
+      gameRef.boost = Math.min(100, gameRef.boost + (14 + engineLvl * 3) * (1 + boostBonus) * clampedDt)
+    }
 
     // Evasive roll Q/E
     gameRef.evasiveCd -= clampedDt
@@ -225,10 +232,12 @@ export default function Plane() {
       if (gameRef.evasiveTime <= 0) g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 8, clampedDt) // settle, no snap
     } else {
       // FREE AIM: mouse moves ONLY the reticle — plane never chases it.
-      // Flight is keyboard-only so you can shoot a dragon beside you without turning into it.
-      if (k.KeyW) g.rotation.x -= 1.8 * clampedDt
-      else if (k.KeyS) g.rotation.x += 1.8 * clampedDt
-      else g.rotation.x = THREE.MathUtils.damp(g.rotation.x, 0, 1.2, clampedDt)
+      // W/S fly the plane up/down directly. The nose tilt below is cosmetic
+      // feedback and is deliberately NOT used for movement, so a climb or
+      // descent holds its course while you shoot a dragon beside you.
+      const vertical = verticalVelocity(k)
+      g.position.y += vertical * clampedDt
+      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, visualPitch(vertical), 6, clampedDt)
       if (k.KeyA || k.ArrowLeft) g.rotation.z += 1.9 * clampedDt
       else if (k.KeyD || k.ArrowRight) g.rotation.z -= 1.9 * clampedDt
       else g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 2.5, clampedDt)
@@ -252,8 +261,11 @@ export default function Plane() {
 
     const precisionMul = gameRef.precision ? 0.55 : 1
     const speed = 40 * ac.speed * (1 + engineLvl * 0.08) * (0.55 + gameRef.throttle * 0.75) * (wantBoost ? 1.8 : 1) * precisionMul
+    // Travel follows heading only — visual pitch must not bend the flight path.
+    _moveForward.set(-Math.sin(g.rotation.y), 0, -Math.cos(g.rotation.y))
+    g.position.addScaledVector(_moveForward, speed * clampedDt)
+    // Keep the full-orientation forward for rocket spawn, exhaust and AI "six".
     _forward.set(0, 0, -1).applyQuaternion(g.quaternion)
-    g.position.addScaledVector(_forward, speed * clampedDt)
 
     // Restriction: hard arena radius 650m around the city - soft warning at
     // 580m, hard clamp at 650m.
