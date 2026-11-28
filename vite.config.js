@@ -9,6 +9,8 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    strictPort: true,
+    // If 5173 is already in use, Vite moves to the next free port instead of
+    // failing to start — friendlier for a fresh clone with other projects open.
+    strictPort: false,
   },
 })

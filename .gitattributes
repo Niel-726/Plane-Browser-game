@@ -1,0 +1,13 @@
+# Normalize text to LF on every platform so cloned working trees are identical.
+* text=auto eol=lf
+
+# Binary assets must never be line-ending normalized or diffed as text.
+*.glb   binary
+*.png   binary
+*.webp  binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
