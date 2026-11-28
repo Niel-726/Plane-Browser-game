@@ -39,7 +39,7 @@ Other scripts:
 ```bash
 npm run build    # production bundle -> dist/
 npm run preview  # serve the production bundle locally
-npm test         # Vitest, all ~195 unit tests
+npm test         # Vitest, all ~205 unit tests
 ```
 
 `npm ci` is intentional: the lockfile is committed, so a fresh clone installs the
@@ -144,7 +144,7 @@ F cycle difficulty, 1–4 buy upgrades, T start endless (when unlocked).
 │   │   ├── HUD.jsx            In-flight telemetry, radar, pause/reticle lab, tutorial
 │   │   ├── EndOverlay.jsx     Victory/defeat screen
 │   │   └── WebGLFallback.jsx  No-WebGL guidance screen
-│   └── __tests__/             22 Vitest suites (pure logic, no WebGL needed)
+│   └── __tests__/             23 Vitest suites (pure logic, no WebGL needed)
 ├── models/                    Five committed GLB models (~150 MB total)
 ├── public/                    Favicons, app icon, manifest.json
 ├── design/gdd/                Game design docs (system source of truth)

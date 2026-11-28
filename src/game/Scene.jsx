@@ -14,6 +14,7 @@ import { rankPerks } from '../config/pilotRanks.js'
 import { calcDragonHp, mapConfig } from './balance.js'
 import { GUN_HEAT, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
 import { fireDrainPerSecond } from './fire.js'
+import { rocketCooldown } from './upgradeStats.js'
 import { raidApproachPoint } from './dragonRouting.js'
 import { staggerDragon } from './dragonBehaviour.js'
 import { firstBuildingHitT } from './projectileOcclusion.js'
@@ -108,9 +109,11 @@ export default function Scene() {
     // levels 4-5 purely numerical on most aircraft).
     const fireRate = Math.max(0.06, ac.fireRate - gunLvl * 0.01)
     const gunCooling = gunCoolRate(gunLvl) * (1 + (perks.coolBonus || 0))
-    const rocketCdMax = Math.max(6, (12 - rocketLvl * 1.2) * (1 - (perks.rocketSpeed || 0)))
+    const rocketCdMax = rocketCooldown(rocketLvl, store.xp)
     const rocketCd = Math.round(Math.max(0, gameRef.rocketCd) * 10) / 10
     if (store.rocketCd !== rocketCd) store.setRocketCd(rocketCd)
+    // HUD reload bar must use the actual (upgrade + perk adjusted) cooldown.
+    if (store.rocketCdMax !== rocketCdMax) store.setRocketCdMax(rocketCdMax)
 
     // No countdown timer — you lose only when city health is depleted.
     // Endless still counts up survival time for score.

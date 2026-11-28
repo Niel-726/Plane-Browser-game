@@ -216,6 +216,7 @@ export default function HUD() {
   const throttle = useGameStore((s) => s.throttle)
   const boost = useGameStore((s) => s.boost)
   const rocketCd = useGameStore((s) => s.rocketCd)
+  const rocketCdMax = useGameStore((s) => s.rocketCdMax)
   const paused = useGameStore((s) => s.paused)
   const showDebug = useGameStore((s) => s.showDebug)
   const cameraMode = useGameStore((s) => s.cameraMode)
@@ -434,7 +435,7 @@ export default function HUD() {
               <span>ROCKETS <span className="hud-kbd">F</span></span>
               <b className="hud-mono">{!rocketUnlocked ? 'LOCKED' : rocketCd <= 0 ? 'READY' : `${rocketCd.toFixed(1)}s`}</b>
               {rocketUnlocked && rocketCd > 0 && (
-                <i className="hud-rocket-cd" style={{ width: `${Math.max(0, Math.min(100, (1 - rocketCd / 12) * 100))}%` }} />
+                <i className="hud-rocket-cd" style={{ width: `${Math.max(0, Math.min(100, (1 - rocketCd / Math.max(1, rocketCdMax)) * 100))}%` }} />
               )}
             </div>
             <div className="hud-heat">

@@ -9,6 +9,8 @@ import { RANKS, pilotRank as rankFor, rankPerks, formatPerks } from '../config/p
 import PlanePreview from '../game/PlanePreview.jsx'
 import ReticlePreview from './ReticlePreview.jsx'
 import { showroomDpr } from '../game/quality.js'
+import { gunCoolRate } from '../game/weapons.js'
+import { airframeHp, boostRegen, cruiseKmh, engineSpeedMul, gunFireRate, gunPower, rocketCooldown, rocketDamage } from '../game/upgradeStats.js'
 import MissionMap from './MissionMap.jsx'
 import {
   Zap, Shield, ArrowUpRight, Settings, X, ChevronRight,
@@ -165,27 +167,35 @@ export default function Hangar() {
 
   const upgradeDelta = (key, level) => {
     const next = Math.min(level + 1, UPGRADES[key].max)
-    if (key === 'gun') return `${(1 + level * 0.3).toFixed(2)}× → ${(1 + next * 0.3).toFixed(2)}× damage`
-    if (key === 'armor') return `${previewAc.health + level * 25} → ${previewAc.health + next * 25} airframe HP`
-    if (key === 'rocket') return `${Math.max(6, 12 - level * 1.2).toFixed(1)}s → ${Math.max(6, 12 - next * 1.2).toFixed(1)}s reload`
-    return `Lv.${level} → Lv.${next} speed & boost regen`
+    if (key === 'gun') {
+      return `${gunPower(previewAc, level, xp).toFixed(2)}× → ${gunPower(previewAc, next, xp).toFixed(2)}× damage`
+        + ` · ${gunFireRate(previewAc, level).toFixed(2)}s → ${gunFireRate(previewAc, next).toFixed(2)}s fire`
+        + ` · ${gunCoolRate(level)}→${gunCoolRate(next)}/s cool`
+    }
+    if (key === 'armor') return `${airframeHp(previewAc, level, xp)} → ${airframeHp(previewAc, next, xp)} airframe HP`
+    if (key === 'rocket') {
+      return `${rocketCooldown(level, xp).toFixed(1)}s → ${rocketCooldown(next, xp).toFixed(1)}s reload`
+        + ` · ${rocketDamage(level, xp).toFixed(1)}→${rocketDamage(next, xp).toFixed(1)} dmg`
+    }
+    return `${engineSpeedMul(level).toFixed(2)}× → ${engineSpeedMul(next).toFixed(2)}× speed`
+      + ` · ${boostRegen(level, xp).toFixed(0)}→${boostRegen(next, xp).toFixed(0)}/s boost`
   }
 
   const telemetry = [
     {
-      label: 'SPEED', unit: '×', max: 1.6,
-      value: previewAc.speed * (1 + previewUpgrades.engine * 0.04),
-      ghost: previewOwned && hoverUpgrade === 'engine' ? previewAc.speed * (1 + previewLevels.engine * 0.04) : null,
+      label: 'SPEED', unit: '×', max: 1.8,
+      value: previewAc.speed * engineSpeedMul(previewUpgrades.engine),
+      ghost: previewOwned && hoverUpgrade === 'engine' ? previewAc.speed * engineSpeedMul(previewLevels.engine) : null,
     },
     {
-      label: 'ARMOR', unit: '', max: 285,
-      value: previewAc.health + previewUpgrades.armor * 25,
-      ghost: previewOwned && hoverUpgrade === 'armor' ? previewLevels.armor * 25 + previewAc.health : null,
+      label: 'ARMOR', unit: '', max: 325,
+      value: airframeHp(previewAc, previewUpgrades.armor, xp),
+      ghost: previewOwned && hoverUpgrade === 'armor' ? airframeHp(previewAc, previewLevels.armor, xp) : null,
     },
     {
-      label: 'GUN POWER', unit: '×', max: 6,
-      value: previewAc.gunDamage * (1 + previewUpgrades.gun * 0.3),
-      ghost: previewOwned && hoverUpgrade === 'gun' ? previewAc.gunDamage * (1 + previewLevels.gun * 0.3) : null,
+      label: 'GUN POWER', unit: '×', max: 7,
+      value: gunPower(previewAc, previewUpgrades.gun, xp),
+      ghost: previewOwned && hoverUpgrade === 'gun' ? gunPower(previewAc, previewLevels.gun, xp) : null,
     },
   ]
 
@@ -446,7 +456,7 @@ export default function Hangar() {
             <p className="ht-hint"><RotateCcw className="w-3 h-3" aria-hidden="true" /> DRAG TO INSPECT HULL <span className="ht-sep">·</span> {store.hangarView === 'auto' ? 'AUTO-ROTATE' : 'FIXED VIEW'}</p>
           </div>
           <div className="ht-stage-bottom-right">
-            <SegBar label="AIRSPEED" value={Math.round(113 * telemetry[0].value)} max={190} unit=" KM/H" />
+            <SegBar label="AIRSPEED" value={cruiseKmh(previewAc, previewUpgrades.engine)} max={250} unit=" KM/H" />
             <SegBar label="AIRFRAME" value={telemetry[1].value} max={285} unit=" HP" />
           </div>
           <div className="ht-stage-corner ht-stage-corner-tl" aria-hidden="true" />

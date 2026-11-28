@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { MISSIONS } from './config/missions.js'
 import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
 import { ENDLESS_XP_CAP, rankPerks } from './config/pilotRanks.js'
+import { rocketCooldown } from './game/upgradeStats.js'
 
 const SAVE_KEY = 'protectCitySave_v1'
 const LEGACY_KEY = 'dragonDefenseUnlocked'
@@ -275,7 +276,8 @@ export const useGameStore = create((set, get) => {
         dragonsLeft: mission.endless ? 0 : mission.dragonCount,
         timeLeft: mission.endless ? 0 : mission.timeLimit,
         kills: 0, runCoins: 0, runXp: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
-        throttle: 0.65, boost: 100, rocketCd: 0, paused: false, showDebug: false, cameraMode: 0, showTutorial: tutorial,
+        throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: rocketCooldown(get().upgrades.rocket, get().xp),
+        paused: false, showDebug: false, cameraMode: 0, showTutorial: tutorial,
         runId: get().runId + 1,
         career: { ...get().career, sorties: get().career.sorties + 1 },
       })
@@ -300,6 +302,7 @@ export const useGameStore = create((set, get) => {
     setThrottle: (v) => set({ throttle: v }),
     setBoost: (v) => set({ boost: Math.max(0, Math.min(100, v)) }),
     setRocketCd: (v) => set({ rocketCd: Math.max(0, v) }),
+    setRocketCdMax: (v) => set({ rocketCdMax: Math.max(0, v) }),
     togglePause: () => set({ paused: !get().paused }),
     toggleAnalyst: () => set({ showAnalyst: !get().showAnalyst }),
     toggleDebug: () => set({ showDebug: !get().showDebug }),

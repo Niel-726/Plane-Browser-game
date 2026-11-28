@@ -54,6 +54,9 @@ power changes) and *Guided, Not Forced* (recommendations, never mandates).
 - `delta = nextValue − currentValue`
 - `affordable = coins ≥ cost`, `cost = baseCost × (level + 1)`
 - `previewUpgrades = owned ? upgradesByAircraft[id] : ZERO_UPGRADES`
+- Previewed upgrade values include rank perks and come from the shared pure
+  helpers in `src/game/upgradeStats.js`, which mirror the runtime formulas in
+  `Plane.jsx`, `Scene.jsx` and `store.js` (engine speed is 8%/level, not 4%).
 
 ## Edge Cases
 
