@@ -120,3 +120,7 @@ export function resetGameRef(spawn = null) {
     b.burning = false; b.burnTimer = 0; b.burnMax = 0; b.igniterId = null; b.rubble = false
   })
 }
+
+// Dev-only handle for headless validation of live flight state (collision,
+// spawn, sockets). It is stripped from production builds.
+if (import.meta.env.DEV && typeof window !== 'undefined') window.__gameRef = gameRef

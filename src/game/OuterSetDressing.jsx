@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mulberry32, regionConfig, coreAvenuePeriod, coreStreetMetrics, distanceToAvenueCenter } from './balance.js'
 import { useQualityTier } from './quality.js'
 import { useGameStore } from '../store.js'
 import { NEOTIX_ACCENTS, NEOTIX_WALLS, neotixColor, outerTint } from './neotixTheme.js'
+import { gameRef } from './gameRef.js'
 
 // Visual-only outer-city set dressing inspired by the Windland/Neotix diorama.
 // Nothing here is added to gameRef.buildings or the far-city collision grid, so
@@ -211,6 +212,21 @@ export default function OuterSetDressing({ missionId, far, pixelArt }) {
   const pines = useMemo(() => spots.slice(turbineCount, turbineCount + pineCount), [spots, turbineCount, pineCount])
   const wheelSpot = spots[turbineCount + pineCount]
   const pondSpot = spots[turbineCount + pineCount + 1]
+
+  // These props are large enough to fly into ( turbine masts and the ferris
+  // wheel), so publish simple colliders for them. Trees/pond stay decorative.
+  const colliders = useMemo(() => {
+    const list = turbines.map((s) => ({
+      x: s.x, z: s.z, w: 7 * s.scale, d: 7 * s.scale, h: 74 * Math.min(1.3, s.scale),
+    }))
+    if (wheelSpot) list.push({ x: wheelSpot.x, z: wheelSpot.z, w: 68, d: 68, h: 76 })
+    return list
+  }, [turbines, wheelSpot])
+  useEffect(() => {
+    gameRef.outerColliders = colliders
+    return () => { if (gameRef.outerColliders === colliders) gameRef.outerColliders = [] }
+  }, [colliders])
+
   if (!spots.length) return null
   return (
     <group>

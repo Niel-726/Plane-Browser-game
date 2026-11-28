@@ -61,6 +61,48 @@ export function segmentBuildingHitT(from, to, b, padding = 0) {
   return tMin
 }
 
+// Look up the buildings registered in one broadphase cell. Shared by shot
+// occlusion, plane collision and camera push-out so all three agree on which
+// structures are solid.
+export function buildingsInCell(grid, x, z) {
+  if (!grid || !grid.size) return null
+  const cell = grid.cell || DEFAULT_CELL
+  return grid.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) || null
+}
+
+// True when a point lies inside a solid building. Height uses `blockH`, which
+// buildBuildingGrid fills with the real top (setback tier / crown included).
+export function pointInBuilding(grid, x, y, z, padding = 0) {
+  const bucket = buildingsInCell(grid, x, z)
+  if (!bucket) return null
+  for (let i = 0; i < bucket.length; i++) {
+    const b = bucket[i]
+    if (b.rubble) continue
+    const halfW = (b.w ?? 10) / 2 + padding
+    const halfD = (b.d ?? b.w ?? 10) / 2 + padding
+    const top = (b.blockH ?? b.h ?? 0) + padding
+    if (Math.abs(x - b.x) < halfW && Math.abs(z - b.z) < halfD && y < top) return b
+  }
+  return null
+}
+
+// Point collision against both the destructible core and the gridded skyline.
+// Used by the chase camera, which must not end up inside either set.
+export function pointInAnyBuilding(grid, core, x, y, z, padding = 0) {
+  const farHit = pointInBuilding(grid, x, y, z, padding)
+  if (farHit) return farHit
+  if (core) {
+    for (let i = 0; i < core.length; i++) {
+      const b = core[i]
+      if (b.rubble) continue
+      const halfW = (b.w ?? 10) / 2 + padding
+      const halfD = (b.d ?? b.w ?? 10) / 2 + padding
+      if (Math.abs(x - b.x) < halfW && Math.abs(z - b.z) < halfD && y < (b.blockH ?? b.h ?? 0) + padding) return b
+    }
+  }
+  return null
+}
+
 // Static broadphase for the non-destructible skyline. Built once per mission.
 export function buildBuildingGrid(list = [], cell = DEFAULT_CELL) {
   const grid = new Map()

@@ -6,6 +6,8 @@ import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
 import { mapConfig } from './balance.js'
 import { GUN_HEAT } from './weapons.js'
+import { pointInAnyBuilding, firstBuildingHitT } from './projectileOcclusion.js'
+import { resolvePlaneCollision, pushOutOfBuilding } from './buildingCollision.js'
 import { useQualityTier } from './quality.js'
 import AircraftRenderer from './AircraftRenderer.jsx'
 
@@ -13,6 +15,7 @@ const _forward = new THREE.Vector3()
 const _behind = new THREE.Vector3()
 const _desiredCam = new THREE.Vector3()
 const _lookTarget = new THREE.Vector3()
+const _prevPos = new THREE.Vector3()
 // Barrel heat glow lerps from dull orange to bright yellow.
 const _gunGlowCool = new THREE.Color('#ff6a00')
 const _gunGlowHot = new THREE.Color('#ffd27a')
@@ -25,29 +28,41 @@ function dampSurface(ref, axis, target, dt, rate = 9) {
   rotation[axis] = THREE.MathUtils.damp(rotation[axis], target, rate, dt)
 }
 
-// Returns true on the first hit. Avoids the per-frame `[...buildings, ...far]`
-// allocation (several hundred elements) that used to happen on every frame.
-function checkColliders(list, g, store) {
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i]
-    if (b.rubble) continue
-    const half = b.w / 2 + 2.5
-    if (Math.abs(g.position.x - b.x) < half && Math.abs(g.position.z - b.z) < half && g.position.y < b.h + 2) {
-      const dx = g.position.x - b.x, dz = g.position.z - b.z
-      if (Math.abs(dx) > Math.abs(dz)) g.position.x = b.x + Math.sign(dx || 1) * (half + 0.5)
-      else g.position.z = b.z + Math.sign(dz || 1) * (half + 0.5)
-      if (gameRef.crashCooldown <= 0) {
-        gameRef.crashCooldown = 1.2
-        gameRef.throttle = Math.max(0.25, gameRef.throttle - 0.35)
-        gameRef.crashFlash = 0.6
-        gameRef.shakeTime = 0.4
-        store.setPlaneHealth(store.planeHealth - 6)
-        if (store.planeHealth - 6 <= 0) store.defeat()
-      }
-      return true
+// Collision resolution lives in a pure module so it can be tested against a
+// synthetic skyline grid. Core buildings are a small array; the outer skyline
+// is queried through its static XZ grid, keeping this O(cell occupancy).
+function checkColliders(list, grid, g, store, from = null) {
+  const extras = [
+    ...(gameRef.landmarkColliders || []),
+    ...(gameRef.outerColliders || []),
+  ]
+  let hit = resolvePlaneCollision(list, grid, g.position, 3, 2, extras)
+  // Fast frames / evasive dashes can jump clear through a thin tower. If the
+  // endpoint is clear but the swept segment crossed a building, stop at the
+  // point of impact instead.
+  if (!hit && from) {
+    const t = firstBuildingHitT(from, g.position, [...list, ...extras], 3, grid)
+    if (t >= 0) {
+      g.position.lerpVectors(from, g.position, Math.max(0, t - 0.02))
+      hit = resolvePlaneCollision(list, grid, g.position, 3, 2, extras)
+      if (!hit) hit = { far: true, b: null }
     }
   }
-  return false
+  if (!hit) return false
+  if (hit.b) pushOutOfBuilding(g.position, hit)
+  if (gameRef.crashCooldown <= 0) {
+    // Skyline strikes are glancing scrapes, not the heavy penalty of hitting a
+    // destructible core tower. They still stop the plane going through it.
+    const far = hit.far
+    gameRef.crashCooldown = far ? 1.5 : 1.2
+    gameRef.throttle = Math.max(0.25, gameRef.throttle - (far ? 0.15 : 0.35))
+    gameRef.crashFlash = far ? 0.3 : 0.6
+    gameRef.shakeTime = far ? 0.25 : 0.4
+    const damage = far ? 3 : 6
+    store.setPlaneHealth(store.planeHealth - damage)
+    if (store.planeHealth - damage <= 0) store.defeat()
+  }
+  return true
 }
 
 export default function Plane() {
@@ -177,6 +192,7 @@ export default function Plane() {
     const store = useGameStore.getState()
     const engineLvl = store.upgrades.engine
     const k = gameRef.keys
+    _prevPos.copy(g.position)
 
     // Throttle: ↑/↓ + wheel only (W/S is now pitch up/down)
     if (k.ArrowUp) gameRef.throttle = Math.min(1, gameRef.throttle + clampedDt * 0.6)
@@ -257,10 +273,10 @@ export default function Plane() {
     gameRef.crashCooldown -= clampedDt
     gameRef.crashFlash = Math.max(0, (gameRef.crashFlash || 0) - clampedDt)
     gameRef.shakeTime = Math.max(0, (gameRef.shakeTime || 0) - clampedDt)
-    // Only the destructible core is a physical obstacle. The instanced outer
-    // skyline is scenery: the arena clamp already keeps the plane on the island,
-    // and colliding with hundreds of visual-only towers caused phantom crashes.
-    checkColliders(gameRef.buildings, g, store)
+    // Both the destructible core and the instanced outer skyline are solid.
+    // The skyline uses its broadphase grid and real roof heights, so the plane
+    // can no longer fly through the outer city blocks.
+    checkColliders(gameRef.buildings, gameRef.farGrid, g, store, _prevPos)
 
     gameRef.planePos.copy(g.position)
     gameRef.planeQuaternion.copy(g.quaternion)
@@ -324,12 +340,35 @@ export default function Plane() {
         state.camera.position.lerp(_desiredCam, factor)
       }
     }
+    // Keep the chase camera out of the solid skyline. Pull it toward the plane
+    // first; only if every step is still blocked do we lift it above the roof.
+    const clearCamera = () => {
+      const solids = [...(gameRef.landmarkColliders || []), ...(gameRef.outerColliders || [])]
+      const blocked = () => pointInAnyBuilding(
+        gameRef.farGrid, [...(gameRef.buildings || []), ...solids],
+        _desiredCam.x, _desiredCam.y, _desiredCam.z, 2,
+      )
+      let blocker = blocked()
+      if (!blocker) return
+      for (let i = 0; i < 6; i++) {
+        _desiredCam.lerp(g.position, 0.22)
+        blocker = blocked()
+        if (!blocker) return
+      }
+      // Lift above the roof, then keep lifting if a taller neighbour owns the
+      // same cell — otherwise the camera can still be buried in geometry.
+      for (let i = 0; i < 4 && blocked(); i++) {
+        _desiredCam.y = (blocker.blockH ?? blocker.h ?? 0) + 12
+        blocker = blocked()
+      }
+    }
     if (cameraMode === 1) {
       // Close: low close-chase just behind/above canopy — plane fills frame, no clipping inside fuselage
       _behind.set(-_forward.x, 0, -_forward.z)
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 13, g.position.y + 5.5, g.position.z + _behind.z * 13)
+      clearCamera()
       follow(1 - Math.pow(0.0001, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 45)
       state.camera.up.set(_forward.x * 0.3, 1, _forward.z * 0.3) // tilt up-vector with heading to avoid flip
@@ -341,6 +380,7 @@ export default function Plane() {
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 55, g.position.y + 38, g.position.z + _behind.z * 55)
+      clearCamera()
       follow(1 - Math.pow(0.01, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 20)
       state.camera.up.set(0, 1, 0)
@@ -351,6 +391,7 @@ export default function Plane() {
       if (_behind.lengthSq() < 0.001) _behind.set(0, 0, 1)
       _behind.normalize()
       _desiredCam.set(g.position.x + _behind.x * 18 + shakeX, g.position.y + 7.5 + shakeY, g.position.z + _behind.z * 18)
+      clearCamera()
       follow(1 - Math.pow(0.005, clampedDt))
       _lookTarget.copy(g.position).addScaledVector(_forward, 8)
       _lookTarget.y = g.position.y

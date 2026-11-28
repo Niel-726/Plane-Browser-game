@@ -14,6 +14,7 @@ export const CITY_GRID_CELL = 40
 // by City.jsx and shared by dragon steering and projectile occlusion.
 export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
   const grid = new Map()
+  grid.cell = cell
   if (!list || !list.length) return grid
   const clearance = 12 // dragon half-width + safety margin
   for (const b of list) {
@@ -22,7 +23,15 @@ export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
     const crown = b.crown ? (b.roofH || 0) : 0
     const setback = b.setback ? 12 + b.h * 0.16 : 0
     const top = b.h + Math.max(crown, setback)
-    const item = { x: b.x, z: b.z, hx, hz, top }
+    // Keep the dragon-steering fields (hx/hz/top) AND the footprint fields used
+    // by shot occlusion, plane collision and camera push-out. Previously these
+    // grid entries only had hx/hz/top, so every collision/occlusion test read a
+    // height of zero and let the plane fly straight through the outer city.
+    const item = {
+      x: b.x, z: b.z, hx, hz, top,
+      w: b.w ?? 10, d: b.d ?? b.w ?? 10,
+      h: b.h ?? 0, blockH: top,
+    }
     const x0 = Math.floor((b.x - hx) / cell), x1 = Math.floor((b.x + hx) / cell)
     const z0 = Math.floor((b.z - hz) / cell), z1 = Math.floor((b.z + hz) / cell)
     for (let gx = x0; gx <= x1; gx++) {

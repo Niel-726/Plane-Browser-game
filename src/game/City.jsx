@@ -1232,8 +1232,17 @@ function City({ missionId = 1 }) {
           // Occasional landmark-height tower breaks up the skyline.
           height *= 1.55
         }
+        // Visible roofs (gables, pyramids, domes, water tanks, billboards)
+        // sit above the box height. Publish the real solid top so the plane
+        // cannot clip through them.
+        const roofTop = shape === 6 ? height * 1.6
+          : shape === 4 ? height * 1.3 + 3.5
+            : shape === 5 ? height + width * 0.45
+              : shape === 7 || shape === 8 || shape === 9 || shape === 10 ? height * 1.25 + 4
+                : height + 4.3
         list.push({
-          id: `${gx}-${gz}`, x, z, h: height, w: width, color, trim, shape,
+          id: `${gx}-${gz}`, x, z, h: height, w: width, d: width, blockH: roofTop,
+          color, trim, shape,
           roof: Math.floor(rng() * 3), seed: 1 + Math.floor(rng() * 1e6),
           lit: rng() > 0.35, burning: false, burnTimer: 0, rubble: false,
         })
@@ -1303,6 +1312,17 @@ function City({ missionId = 1 }) {
     gameRef.buildings = buildings
     return () => { if (gameRef.buildings === buildings) gameRef.buildings = [] }
   }, [buildings])
+
+  // The control tower and civic dome occupy cells the core generator skips,
+  // so they need their own colliders or the plane clips straight through them.
+  useEffect(() => {
+    const colliders = [
+      { x: cfg.map.city.x, z: cfg.map.city.z, w: 34, d: 34, h: 60 },
+      { x: landmark.x, z: landmark.z, w: landmark.width + 6, d: landmark.width + 6, h: landmark.height + 12 },
+    ]
+    gameRef.landmarkColliders = colliders
+    return () => { if (gameRef.landmarkColliders === colliders) gameRef.landmarkColliders = [] }
+  }, [cfg.map.city.x, cfg.map.city.z, landmark])
 
   useFrame((state, dt) => {
     const ease = 1 - Math.exp(-Math.min(dt, 0.05) * 6)
