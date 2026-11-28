@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { MISSIONS } from '../config/missions.js'
 import { useGameStore, ZERO_UPGRADES } from '../store.js'
 import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/aircraft.js'
-import { RANKS, pilotRank as rankFor } from '../config/pilotRanks.js'
+import { RANKS, pilotRank as rankFor, rankPerks, formatPerks } from '../config/pilotRanks.js'
 import PlanePreview from '../game/PlanePreview.jsx'
 import ReticlePreview from './ReticlePreview.jsx'
 import { showroomDpr } from '../game/quality.js'
@@ -143,6 +143,7 @@ export default function Hangar() {
   const regionMissions = MISSIONS.filter((item) => boardRegion.range[0] <= item.id && item.id <= boardRegion.range[1])
   const progress = Math.round((unlocked / MISSIONS.length) * 100)
   const rank = rankFor(xp)
+  const unlockedRanks = RANKS.filter((r) => r.min <= xp).length
 
   const previewLevels = { ...previewUpgrades }
   if (hoverUpgrade && previewOwned) previewLevels[hoverUpgrade] = Math.min(previewUpgrades[hoverUpgrade] + 1, UPGRADES[hoverUpgrade].max)
@@ -222,9 +223,12 @@ export default function Hangar() {
             <span className="ht-mono">{coins.toLocaleString()}</span>
             <small>CR</small>
           </div>
-          <div className="ht-xp" aria-label={`Pilot rank ${rank.name}, ${rank.pct}% toward ${rank.next}`}>
+          <div className="ht-xp" aria-label={`Pilot rank ${rank.name}, ${rank.pct}% toward ${rank.next}, ${unlockedRanks} of ${RANKS.length} ranks unlocked`}>
             <div className="ht-xp-top"><span>RANK / <b>{rank.name}</b></span><span className="ht-mono">{xp.toLocaleString()} XP</span></div>
             <div className="ht-xp-bar"><i style={{ width: `${rank.pct}%` }} /></div>
+            <div className="ht-rank-pips" aria-hidden="true">
+              {RANKS.map((r) => <i key={r.name} className={r.min <= xp ? 'on' : ''} />)}
+            </div>
             <div className="ht-xp-sub"><span>NEXT / {rank.next}</span><span className="ht-mono">{rank.toGo.toLocaleString()} TO GO</span></div>
           </div>
         </div>
@@ -329,6 +333,21 @@ export default function Hangar() {
                 </button>
               )
             })}
+            {endlessUnlocked && boardRegion.range[1] === MISSIONS.length && (
+              <button
+                type="button"
+                className="ht-mission ht-mission-endless"
+                onClick={() => store.startEndless()}
+                aria-label="Start endless survival mode, press T"
+              >
+                <span className="ht-mission-id ht-mono">∞</span>
+                <span className="ht-mission-copy">
+                  <span className="ht-mission-name">Endless Survival</span>
+                  <span className="ht-mission-sub">UNBOUNDED WAVES <i>·</i> READY</span>
+                </span>
+                <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <div className="ht-brief" key={mission.id} style={{ '--theater': regionStyle.color }}>
@@ -584,13 +603,31 @@ export default function Hangar() {
                     <h3>{rank.name}</h3>
                     <div className="ht-xp-bar"><i style={{ width: `${rank.pct}%` }} /></div>
                     <p className="ht-mono">{xp.toLocaleString()} XP <span className="ht-sep">/</span> {rank.toGo.toLocaleString()} TO {rank.next}</p>
-                    <div className="ht-rank-perks" aria-label="Pilot rank perks">
-                      {RANKS.filter((r) => r.summary !== 'No pilot perks yet').map((r) => (
-                        <span key={r.name} className={r.min <= rank.min ? 'unlocked' : ''}>
-                          <b>{r.name}</b> {r.summary}
-                        </span>
-                      ))}
-                    </div>
+                    <ol className="ht-rank-ladder" aria-label="Pilot rank progression">
+                      {RANKS.map((r, index) => {
+                        const earned = r.min <= xp
+                        const current = r.name === rank.name
+                        const total = formatPerks(rankPerks(r.min))
+                        return (
+                          <li
+                            key={r.name}
+                            className={`ht-rank-row ${earned ? 'unlocked' : ''} ${current ? 'current' : ''}`}
+                            aria-current={current ? 'step' : undefined}
+                            aria-label={`${r.name}, ${r.min.toLocaleString()} XP, ${current ? 'current rank' : earned ? 'unlocked' : 'locked'}`}
+                          >
+                            <span className="ht-rank-row-id ht-mono">{String(index + 1).padStart(2, '0')}</span>
+                            <span className="ht-rank-row-copy">
+                              <span className="ht-rank-row-head"><b>{r.name}</b><span className="ht-mono">{r.min.toLocaleString()} XP</span></span>
+                              <span className="ht-rank-row-perk">{r.summary}</span>
+                              {earned && total && <span className="ht-rank-row-total">TOTAL: {total}</span>}
+                            </span>
+                            <span className="ht-rank-row-state" aria-hidden="true">
+                              {current ? 'ACTIVE' : earned ? '✓' : <Lock className="w-3 h-3" />}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ol>
                   </div>
                   <div className="ht-record-grid">
                     <div><span>SORTIES FLOWN</span><b className="ht-mono">{career.sorties}</b></div>

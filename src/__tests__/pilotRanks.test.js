@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ENDLESS_XP_CAP, RANKS, pilotRank, rankPerks } from '../config/pilotRanks.js'
+import { ENDLESS_XP_CAP, RANKS, formatPerks, pilotRank, rankPerks } from '../config/pilotRanks.js'
 import { migrateV1toV2, useGameStore } from '../store.js'
 import { MISSIONS } from '../config/missions.js'
 
@@ -13,7 +13,10 @@ describe('pilot rank thresholds', () => {
     [1500, 'ACE'],
     [3000, 'COMMANDER'],
     [6000, 'LEGEND'],
-    [99999, 'LEGEND'],
+    [9000, 'SENTINEL'],
+    [13000, 'VANGUARD'],
+    [18000, 'WARDEN'],
+    [99999, 'WARDEN'],
   ])('maps %i XP to %s', (xp, name) => {
     expect(pilotRank(xp).name).toBe(name)
   })
@@ -29,7 +32,8 @@ describe('pilot rank thresholds', () => {
     expect(rank.next).toBe('FLIGHT LEAD')
     expect(rank.toGo).toBe(250)
     expect(rank.pct).toBeGreaterThan(0)
-    expect(pilotRank(6000).next).toBe('MAX RANK')
+    expect(pilotRank(6000).next).toBe('SENTINEL')
+    expect(pilotRank(18000).next).toBe('MAX RANK')
   })
 })
 
@@ -44,11 +48,34 @@ describe('cumulative rank perks', () => {
     expect(perks.rocketSpeed).toBe(0.15)
     expect(perks.gunBonus).toBe(0.10)
     expect(perks.armorBonus).toBe(15)
+    expect(perks.cityBonus).toBe(25)
     expect(perks.boostBonus).toBeUndefined()
   })
 
-  it('grants every perk at LEGEND', () => {
-    const perks = rankPerks(6000)
+  it('adds perks owned by multiple ranks instead of overwriting them', () => {
+    expect(rankPerks(6000).gunBonus).toBeCloseTo(0.25)
+    expect(rankPerks(9000).armorBonus).toBe(25)
+    expect(rankPerks(9000).gunBonus).toBeCloseTo(0.25)
+  })
+
+  it('formats cumulative perks for the hangar ladder', () => {
+    expect(formatPerks(rankPerks(0))).toBe('')
+    expect(formatPerks(rankPerks(250))).toBe('+10% CR')
+    const total = formatPerks(rankPerks(18000))
+    expect(total).toContain('+25% GUN')
+    expect(total).toContain('+25 HP')
+    expect(total).toContain('+25 CITY')
+    expect(total).toContain('−15% FIRE')
+    expect(formatPerks({ futurePerk: 1 })).toBe('')
+  })
+
+  it('grants the full perk set at the final rank', () => {
+    const perks = rankPerks(18000)
+    expect(perks).toMatchObject({
+      creditBonus: 0.10, rocketSpeed: 0.15, gunBonus: 0.25,
+      armorBonus: 25, cityBonus: 25, boostBonus: 0.25,
+      coolBonus: 0.20, rocketDamage: 0.15, drainResist: 0.15,
+    })
     expect(RANKS.flatMap((r) => Object.keys(r.perks)).every((key) => key in perks)).toBe(true)
   })
 })

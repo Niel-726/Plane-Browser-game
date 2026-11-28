@@ -115,6 +115,9 @@ export function loadSave() {
         return { ...defaultSave, saveError: 'future' }
       }
       const migrated = migrateV1toV2(parsed)
+      // Players who finished the campaign before Endless shipped have a valid
+      // save with the flag still false. Unlock it retroactively and persist.
+      if (!migrated.endlessUnlocked && isCampaignComplete(migrated)) migrated.endlessUnlocked = true
       // Write the canonical v2 shape back immediately so the on-disk record
       // stops being a v1 payload after a successful migration.
       persist(migrated)
@@ -140,6 +143,15 @@ function aircraftForUnlock(unlocked) {
   for (const a of AIRCRAFT) if (unlocked > a.unlockAfter && a.unlockAfter > 0) n = Math.max(n, a.id + 1)
   if (unlocked >= 15) n = 5
   return n
+}
+
+// Every mission has been flown and cleared. Ratings are the source of truth
+// rather than `unlocked`: legacy saves could carry a high unlock counter
+// without having actually completed every sortie.
+export function isCampaignComplete(save) {
+  const ratings = save?.ratings
+  if (!ratings || typeof ratings !== 'object') return false
+  return MISSIONS.every((m) => (ratings[m.id] || 0) > 0)
 }
 
 export const ENDLESS_MISSION = {
@@ -248,14 +260,18 @@ export const useGameStore = create((set, get) => {
     cycleCamera: () => set({ cameraMode: (get().cameraMode + 1) % 3 }),
     startMission: (mission, endless = false) => {
       const ac = AIRCRAFT[get().selectedAircraft] || AIRCRAFT[0]
-      const planeMax = ac.health + get().upgrades.armor * 25 + (rankPerks(get().xp).armorBonus || 0)
+      const perks = rankPerks(get().xp)
+      const planeMax = ac.health + get().upgrades.armor * 25 + (perks.armorBonus || 0)
+      // Rank-derived city durability is applied to both current and max health so
+      // star ratings (cityHealth / cityMaxHealth) stay comparable across ranks.
+      const cityMax = mission.cityHealth + (perks.cityBonus || 0)
       let tutorial = false
       try {
         if ((mission.id === 1 || mission.id === 4) && !localStorage.getItem('skyfangTutorialSeen_' + mission.id)) tutorial = true
       } catch {}
       apply({
         phase: 'playing', currentMission: mission, isEndless: endless,
-        cityHealth: mission.cityHealth, cityMaxHealth: mission.cityHealth,
+        cityHealth: cityMax, cityMaxHealth: cityMax,
         dragonsLeft: mission.endless ? 0 : mission.dragonCount,
         timeLeft: mission.endless ? 0 : mission.timeLimit,
         kills: 0, runCoins: 0, runXp: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
@@ -362,7 +378,9 @@ export const useGameStore = create((set, get) => {
       apply({
         phase: 'victory', ratings, unlocked, coins: get().coins + bonus, runCoins: get().runCoins + bonus,
         xp: get().xp + 100, aircraftUnlocked: aircraftForUnlock(unlocked),
-        endlessUnlocked: get().endlessUnlocked || unlocked > 15 || m.id === 15,
+        // Clearing the last mission completes the campaign; derive the unlock
+        // from the post-victory ratings so it cannot be earned by jumping to M15.
+        endlessUnlocked: get().endlessUnlocked || isCampaignComplete({ ratings }),
         selectedMissionId: Math.min(15, m.id + 1),
       })
     },

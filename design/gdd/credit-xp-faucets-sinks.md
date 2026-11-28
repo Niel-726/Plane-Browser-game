@@ -44,8 +44,9 @@ not a vague level number.
 1. XP is persisted (`xp`, save v2), non-negative, and never decreases or is spent.
 2. XP is earned 1:1 with combat credits: every `earnCoins(n)` adds the same final
    amount to both `coins` and `xp`. Mission victory adds a flat +100 XP.
-3. Six ranks with fixed thresholds; each rank grants a cumulative passive perk.
-   Higher ranks retain every lower perk.
+3. Nine ranks with fixed thresholds; each rank grants one or more cumulative
+   passive perks. Higher ranks retain every lower perk, and perks sharing a key
+   stack additively (`rankPerks()` sums values across attained ranks).
 4. Ranks are account-wide, independent of aircraft and difficulty. They never
    gate missions, aircraft, upgrades or difficulties.
 5. Credits are the only sink-bearing currency: upgrades cost `baseCost × (lvl+1)`;
@@ -61,8 +62,11 @@ not a vague level number.
 | PILOT | 250 | `creditBonus 0.10` | +10% credits from kills |
 | FLIGHT LEAD | 750 | `rocketSpeed 0.15` | above + rocket reload ×0.85 |
 | ACE | 1500 | `gunBonus 0.10` | above + gun damage ×1.10 |
-| COMMANDER | 3000 | `armorBonus 15` | above +15 max airframe HP |
-| LEGEND | 6000 | `boostBonus 0.25` | above +25% boost regen |
+| COMMANDER | 3000 | `armorBonus 15`, `cityBonus 25` | above +15 airframe HP, +25 city HP |
+| LEGEND | 6000 | `boostBonus 0.25`, `gunBonus 0.15` | above +25% boost regen, gun damage ×1.25 |
+| SENTINEL | 9000 | `coolBonus 0.20`, `armorBonus 10` | above +20% gun cooling, airframe HP +25 |
+| VANGUARD | 13000 | `rocketDamage 0.15` | above +15% rocket damage |
+| WARDEN | 18000 | `drainResist 0.15` | above −15% city drain from fires |
 
 Transitions are one-way and automatic when `xp ≥ RANKS[i].min`. Max rank is
 terminal; XP may keep accumulating but grants no further perks. The per-run
@@ -72,12 +76,13 @@ endless XP budget resets on every `startMission`.
 
 - **Game State Machine** (upstream): `playing → victory` commits +100 XP once;
   `playing → defeat` commits no XP. `startMission` resets the run XP budget and
-  resolves the armor perk into `planeMaxHealth`.
+  resolves the armor and city perks into `planeMaxHealth` and `cityHealth/maxHealth`.
 - **Save Schema & Migration** (upstream): `xp` already exists in v2 and is
   preserved by `migrateV1toV2`. The new `runXp` is session-only and not written to
   disk, so **no schema/version change is required**.
-- **Scene / combat**: reads `rankPerks(xp)` once per frame for gun damage and
-  rocket cooldown; applies the credit bonus inside `earnCoins`.
+- **Scene / combat**: reads `rankPerks(xp)` once per frame for gun damage, gun
+  cooling, rocket cooldown, rocket damage and fire-drain resistance; applies the
+  credit bonus inside `earnCoins`.
 - **Flight model**: reads `boostBonus` for non-boosting regen.
 - **Aircraft Unlock & Loadout (#14)** and **Per-Aircraft Upgrade Tracks (#15)**
   (downstream): read credits and XP as before; rank perks stack on top of
@@ -87,13 +92,17 @@ endless XP budget resets on every `startMission`.
 
 ## Formulas
 
-- `rankIndex = max{ i : xp ≥ RANKS[i].min }`; `rankPerks(xp) = ⋃ RANKS[0..rankIndex].perks`
+- `rankIndex = max{ i : xp ≥ RANKS[i].min }`; `rankPerks(xp) = Σ RANKS[0..rankIndex].perks` (numeric keys summed)
 - `basePay = round((isBoss ? 200 : 25) × coinMul × endlessDecay)`
 - `earned = round(basePay × (1 + creditBonus))`
 - Campaign: `xpGain = earned`; Endless: `xpGain = min(earned, max(0, ENDLESS_XP_CAP − runXp))`
 - `rocketCdMax = max(6, (12 − rocketLvl×1.2) × (1 − rocketSpeed))`
 - `gunDamage = ac.gunDamage × (1 + gunLvl×0.3) × (1 + gunBonus)`
 - `planeMax = ac.health + armorLvl×25 + armorBonus`
+- `cityMax = mission.cityHealth + cityBonus`; `cityHealth` starts at `cityMax`
+- `gunCooling = gunCoolRate(gunLvl) × (1 + coolBonus)`
+- `rocketDamage = 5 × (1 + rocketLvl×0.3) × (1 + rocketDamagePerk)`
+- `fireDrain = fireDrainPerSecond(burning, cityDrainMul × (1 − drainResist))`
 - `boostRegen = (14 + engineLvl×3) × (1 + boostBonus)` per second, clamped to 100
 
 ### Tuning baseline (from `/balance-check`, 2026-11-25)
@@ -103,21 +112,24 @@ replay is required by design. XP accrues only from kill payouts (~4,250 credits
 over ~170 kills) plus 100/victory (~1,500), and the PILOT credit bonus raises the
 kill portion ~10% → roughly 5,750–6,200 XP on a first full run. A first campaign
 therefore lands at COMMANDER-to-LEGEND, with LEGEND as the late-campaign milestone;
-the 500-XP endless cap prevents skipping that curve in a single run.
+SENTINEL through WARDEN are replay/endless goals. The 500-XP endless cap prevents
+skipping that curve in a single run.
 
 ---
 
 ## Edge Cases
 
 - **At zero XP**: CADET, empty perk set; all formulas reduce to shipped values.
-- **Beyond LEGEND**: rank stays LEGEND; `rankPerks` unchanged; progress bar caps at
-  100% with `toGo = 0`.
+- **Beyond WARDEN**: rank stays WARDEN; `rankPerks` unchanged; progress bar caps
+  at 100% with `toGo = 0`.
 - **Invalid/negative XP from a corrupt save**: `pilotRank` clamps to 0; migration
   already rejects negative values.
 - **Endless cap boundary**: if `runXp = 480` and a kill pays `earned = 28` credits,
   only 20 XP is credited while all 28 credits are paid.
-- **Simultaneous perks**: perks are merged, never multiplied together across ranks
-  (each key has one owner), so no stacking ambiguity.
+- **Simultaneous perks**: perk values are summed across attained ranks, never
+  multiplied together; `gunBonus` and `armorBonus` have two owners each and add
+  cleanly. Drain resistance is capped by its small value (0.15), so it can never
+  zero out city damage.
 - **Endless victory**: `victory()` returns early for endless, so the +100 flat XP
   is not applied there — only the capped per-kill XP.
 - **Save migration failure**: unchanged behavior — backup key retained, fresh
@@ -141,8 +153,8 @@ the 500-XP endless cap prevents skipping that curve in a single run.
 
 | Knob | Location | Safe range | Extreme behavior |
 |---|---|---|---|
-| Rank thresholds | `RANKS[].min` | 0–10000, strictly increasing | Too low → ranks granted instantly; too high → dead meter |
-| Perk values | `RANKS[].perks` | credit/gun/boost 0–0.5; rocketSpeed 0–0.5; armorBonus 0–50 | Too high → trivializes combat or economy |
+| Rank thresholds | `RANKS[].min` | 0–20000, strictly increasing | Too low → ranks granted instantly; too high → dead meter |
+| Perk values | `RANKS[].perks` | credit/gun/boost/cool/rocketDamage/drainResist 0–0.5; rocketSpeed 0–0.5; armorBonus 0–50; cityBonus 0–100 | Too high → trivializes combat or economy; drainResist ≥1 would cancel city damage |
 | `ENDLESS_XP_CAP` | `pilotRanks.js` | 200–2000 | 0 → endless grants no XP; very high → one-run LEGEND |
 | Endless decay | `Scene.jsx` (existing) | floor 0.35 | Unchanged by this design |
 
@@ -174,13 +186,14 @@ hangar.
 
 ## Acceptance Criteria
 
-1. `pilotRank` maps all six thresholds correctly, including max rank and invalid input.
-2. `rankPerks` is cumulative; LEGEND contains every perk; CADET contains none.
+1. `pilotRank` maps all nine thresholds correctly, including max rank and invalid input.
+2. `rankPerks` is cumulative and additive; WARDEN contains every perk; CADET contains none.
 3. Campaign `earnCoins(n)` still adds exactly `n` XP (1:1) at CADET.
 4. PILOT credit bonus applies to both credits and XP.
 5. Endless XP is capped at 500 per run while credits remain uncapped; budget resets
    on each sortie.
-6. COMMANDER armor perk raises `planeMaxHealth` by 15 at mission start.
+6. COMMANDER armor/city perks raise `planeMaxHealth` by 15 and `cityHealth/maxHealth`
+   by 25 at mission start; SENTINEL stacks another +10 airframe HP.
 7. No existing save loses XP/coins through migration; no schema version bump.
 8. `npm test` passes including `pilotRanks.test.js`; `npm run build` passes.
 

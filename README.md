@@ -39,7 +39,7 @@ Other scripts:
 ```bash
 npm run build    # production bundle -> dist/
 npm run preview  # serve the production bundle locally
-npm test         # Vitest, all ~176 unit tests
+npm test         # Vitest, all ~195 unit tests
 ```
 
 `npm ci` is intentional: the lockfile is committed, so a fresh clone installs the
@@ -76,11 +76,11 @@ touch for balance work.
 ### Progression
 
 - **Credits** — spendable currency from kills and mission bonuses; buys aircraft and upgrades.
-- **XP** — non-spendable mastery meter; grants cumulative pilot perks (CADET → PILOT → FLIGHT LEAD → ACE → COMMANDER → LEGEND).
+- **XP** — non-spendable mastery meter; grants cumulative pilot perks across nine ranks (CADET → PILOT → FLIGHT LEAD → ACE → COMMANDER → LEGEND → SENTINEL → VANGUARD → WARDEN). Perks include credits, rocket reload/damage, gun damage/cooling, airframe HP, city HP, boost regen and fire-drain resistance; ranks above LEGEND are replay/endless goals. The hangar header shows rank tier pips, and the Pilot Record drawer lists all nine ranks with per-rank and cumulative perk summaries.
 - **Aircraft** — Sparrow Mk I, Falcon V2, Hawker Hurricane, F4U Corsair, Tempest Mk.II. Each has its own per-aircraft upgrade levels.
 - **Upgrades** — Machine Guns, Armor Plating, Engine, Rocket Pods (5 levels each).
 - **Difficulties** — Rookie / Veteran / Ace, scaling dragon speed, health, spawn rate, city drain, and rewards.
-- **Endless** — unlocked after clearing M15; unbounded waves with XP contribution capped so it cannot skip the rank ladder.
+- **Endless** — unlocked once all 15 missions are completed (rating for every mission); unbounded waves with XP contribution capped so it cannot skip the rank ladder. Clearing the campaign on an older save unlocks it retroactively on next load. Once unlocked, enter it from the header button (`T`), the Endless card at the bottom of the final theater's mission list, or the "Start Endless" button on the M15 victory screen (`T`).
 
 ### Controls
 
@@ -107,7 +107,7 @@ touch for balance work.
 **In the hangar** — ↑/↓ or W/S pick mission, Enter launch, Q/E cycle aircraft,
 F cycle difficulty, 1–4 buy upgrades, T start endless (when unlocked).
 
-**On the result screen** — R retry, Enter return to hangar.
+**On the result screen** — R retry, Enter return to hangar, T start Endless after the final mission (when unlocked).
 
 ---
 
@@ -144,10 +144,11 @@ F cycle difficulty, 1–4 buy upgrades, T start endless (when unlocked).
 │   │   ├── HUD.jsx            In-flight telemetry, radar, pause/reticle lab, tutorial
 │   │   ├── EndOverlay.jsx     Victory/defeat screen
 │   │   └── WebGLFallback.jsx  No-WebGL guidance screen
-│   └── __tests__/             20 Vitest suites (pure logic, no WebGL needed)
+│   └── __tests__/             22 Vitest suites (pure logic, no WebGL needed)
 ├── models/                    Five committed GLB models (~150 MB total)
 ├── public/                    Favicons, app icon, manifest.json
 ├── design/gdd/                Game design docs (system source of truth)
+├── design/quick-specs/        Lightweight specs for small additions/tweaks
 ├── docs/                      Architecture/ADRs, art notes, Unity engine reference
 ├── production/                Stage, sprint/artifact notes, launch checklist
 ├── qa/                        Puppeteer diagnostics, capture scripts, screenshots
@@ -218,6 +219,7 @@ location.reload()
 | Need | Read |
 | --- | --- |
 | Game rules and formulas | `design/gdd/systems-index.md`, then the individual GDDs |
+| Small-change design records | `design/quick-specs/` (e.g. `endless-unlock-access-2026-11-28.md`, `xp-rank-perk-expansion-2026-11-28.md`) |
 | Combat/economy numbers | `design/gdd/credit-xp-faucets-sinks.md`, `gun-heat-firing-rhythm.md` |
 | Save compatibility | `design/gdd/save-schema-migration.md` |
 | Architecture notes | `docs/architecture/`, `docs/art/` (ADRs are cited in code but not checked in) |

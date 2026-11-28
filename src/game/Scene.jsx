@@ -107,7 +107,7 @@ export default function Scene() {
     // Balance pass: let every gun level change cadence (old 0.08s floor made
     // levels 4-5 purely numerical on most aircraft).
     const fireRate = Math.max(0.06, ac.fireRate - gunLvl * 0.01)
-    const gunCooling = gunCoolRate(gunLvl)
+    const gunCooling = gunCoolRate(gunLvl) * (1 + (perks.coolBonus || 0))
     const rocketCdMax = Math.max(6, (12 - rocketLvl * 1.2) * (1 - (perks.rocketSpeed || 0)))
     const rocketCd = Math.round(Math.max(0, gameRef.rocketCd) * 10) / 10
     if (store.rocketCd !== rocketCd) store.setRocketCd(rocketCd)
@@ -338,7 +338,7 @@ export default function Scene() {
           const nose = gameRef.planePos.clone().addScaledVector(gameRef.forward, 3 * aircraftScale)
           const vel = _dir.clone().multiplyScalar(95)
           const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, _dir.clone())
-          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, quat, life: 6, maxLife: 6, damage: 5 * (1 + rocketLvl * 0.3), isRocket: true, targetId: best.id })
+          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, quat, life: 6, maxLife: 6, damage: 5 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
           setLasers([...gameRef.lasers])
           audio.rocket(); audio.lock()
           spawnBurst(nose, '#ff6600', 6)
@@ -504,7 +504,7 @@ export default function Scene() {
     if (burning.length > 0) {
       // Ramped, capped drain: a new fire starts small and several fires can
       // never stack into an unavoidable city-wide time bomb.
-      cityDrainAcc.current += fireDrainPerSecond(burning, mods.cityDrain) * clamped
+      cityDrainAcc.current += fireDrainPerSecond(burning, mods.cityDrain * (1 - (perks.drainResist || 0))) * clamped
       if (cityDrainAcc.current >= 1) {
         const drain = Math.floor(cityDrainAcc.current)
         cityDrainAcc.current -= drain

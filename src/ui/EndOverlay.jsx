@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useGameStore } from '../store.js'
-import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight } from 'lucide-react'
+import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight, Radio } from 'lucide-react'
 
 export default function EndOverlay() {
   const phase = useGameStore((s) => s.phase)
@@ -11,17 +11,21 @@ export default function EndOverlay() {
   const retry = useGameStore((s) => s.retry)
   const nextMission = useGameStore((s) => s.nextMission)
   const goHangar = useGameStore((s) => s.goHangar)
+  const startEndless = useGameStore((s) => s.startEndless)
   const isEndless = useGameStore((s) => s.isEndless)
+  const endlessUnlocked = useGameStore((s) => s.endlessUnlocked)
+  const showEndlessCta = phase === 'victory' && !isEndless && endlessUnlocked && mission?.id === 15
 
   useEffect(() => {
     if (phase !== 'victory' && phase !== 'defeat') return
     const onKey = (e) => {
       if (e.code === 'KeyR') retry()
       if (e.code === 'Enter') goHangar()
+      if (e.code === 'KeyT' && showEndlessCta) startEndless()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, retry, goHangar])
+  }, [phase, retry, goHangar, startEndless, showEndlessCta])
 
   if (phase !== 'victory' && phase !== 'defeat') return null
   const isWin = phase === 'victory'
@@ -90,6 +94,16 @@ export default function EndOverlay() {
         )}
 
         <div className="flex flex-col gap-2">
+          {showEndlessCta && (
+            <button
+              onClick={startEndless}
+              className="btn btn-primary w-full"
+              aria-label="Start endless survival mode [T]"
+            >
+              <Radio className="w-4 h-4" aria-hidden="true" />
+              Start Endless <kbd className="opacity-70 ml-1">[T]</kbd>
+            </button>
+          )}
           {isWin && !isEndless && mission?.id < 15 && (
             <button
               onClick={nextMission}
