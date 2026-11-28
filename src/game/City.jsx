@@ -12,6 +12,9 @@ import { fireIntensity } from './fire.js'
 import { buildFarCityGrid } from './dragonRouting.js'
 import { weatherForMission } from '../config/aircraft.js'
 import { glowSpriteTexture, skyGlowTexture, oceanWaveTexture } from './textures.js'
+import { useGameStore } from '../store.js'
+import { NEOTIX_WALLS, NEOTIX_ACCENTS, NEOTIX_REVEALS } from './neotixTheme.js'
+import OuterSetDressing from './OuterSetDressing.jsx'
 
 function districtGap(layout, gx, gz) {
   const radius = Math.hypot(gx, gz)
@@ -634,7 +637,7 @@ function Mountains({ missionId = 1 }) {
 }
 
 // Far city: instanced skyline and facade details to 600m; these buildings are not destructible.
-function FarCity({ missionId = 1 }) {
+function FarCity({ missionId = 1, pixelArt = false }) {
   const meshRef = useRef()
   const cylRef = useRef()
   const roofRef = useRef()
@@ -724,13 +727,16 @@ function FarCity({ missionId = 1 }) {
           // second mass that breaks up the "one extruded box" silhouette.
           setback: supertall && rng() < 0.72,
           roofType: rng(),
-          color: mutedColor(rng() < 0.44 ? NEUTRAL_COLORS[Math.floor(rng() * NEUTRAL_COLORS.length)] : cfg.colors[Math.floor(rng() * cfg.colors.length)], 0.38), kind,
+          color: pixelArt
+            ? NEOTIX_WALLS[Math.floor(rng() * NEOTIX_WALLS.length)]
+            : mutedColor(rng() < 0.44 ? NEUTRAL_COLORS[Math.floor(rng() * NEUTRAL_COLORS.length)] : cfg.colors[Math.floor(rng() * cfg.colors.length)], 0.38),
+          kind,
         })
       }
     }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missionId])
+  }, [missionId, pixelArt])
 
   useEffect(() => {
     // One static grid per mission, shared by dragon steering and shot occlusion.
@@ -935,6 +941,9 @@ function FarCity({ missionId = 1 }) {
         <sphereGeometry args={[0.45, 6, 6]} />
         <meshStandardMaterial roughness={0.5} color="#ff7460" emissive="#e63727" emissiveIntensity={0.7} />
       </instancedMesh>
+      {/* Non-destructive Windland-inspired set dressing. It never enters
+          gameRef.buildings or the far-city occlusion grid. */}
+      <OuterSetDressing missionId={missionId} far={far} pixelArt={pixelArt} />
     </group>
   )
 }
@@ -998,6 +1007,67 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
     )
   }
 
+  // Windland-inspired archetypes (Neotix / pixel-art theme only).
+  if (b.shape === 9) {
+    const bands = Math.max(3, Math.min(7, Math.round(b.h / 8)))
+    return (
+      <group>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeCylinder(b.w / 2, b.h, 14)}>
+          <Surface {...surface} />
+        </mesh>
+        {Array.from({ length: bands }, (_, i) => (
+          <mesh key={i} position={[0, (b.h * (i + 1)) / (bands + 1), 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[b.w * 0.51, 0.34, 4, 14]} />
+            <meshStandardMaterial color={i % 2 ? b.trim : NEOTIX_REVEALS[i % NEOTIX_REVEALS.length]} roughness={0.72} />
+          </mesh>
+        ))}
+        <mesh castShadow position={[0, b.h + 0.4, 0]}>
+          <cylinderGeometry args={[b.w * 0.52, b.w * 0.52, 0.8, 14]} />
+          <meshStandardMaterial color={NEOTIX_REVEALS[0]} roughness={0.8} />
+        </mesh>
+      </group>
+    )
+  }
+
+  if (b.shape === 10) {
+    const bands = Math.max(2, Math.min(6, Math.round(b.h / 10)))
+    return (
+      <group>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)}>
+          <Surface {...surface} />
+        </mesh>
+        {Array.from({ length: bands }, (_, i) => (
+          <mesh key={i} position={[0, (b.h * (i + 1)) / (bands + 1), 0]}>
+            <boxGeometry args={[b.w * 1.03, 0.7, b.w * 1.03]} />
+            <meshStandardMaterial color={i % 2 ? b.trim : NEOTIX_REVEALS[i % NEOTIX_REVEALS.length]} roughness={0.75} />
+          </mesh>
+        ))}
+        <mesh position={[b.w * 0.51, b.h * 0.5, 0]}>
+          <boxGeometry args={[0.14, b.h * 0.94, b.w * 0.3]} />
+          <meshStandardMaterial color={b.trim} roughness={0.6} emissive={b.trim} emissiveIntensity={0.12} />
+        </mesh>
+      </group>
+    )
+  }
+
+  if (b.shape === 11) {
+    return (
+      <group>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)}>
+          <Surface {...surface} />
+        </mesh>
+        <mesh castShadow position={[0, b.h + 0.3, 0]}>
+          <boxGeometry args={[b.w * 1.05, 0.6, b.w * 1.05]} />
+          <meshStandardMaterial color={b.trim} roughness={0.7} />
+        </mesh>
+        <mesh position={[b.w * 0.28, b.h + 1.1, 0]}>
+          <boxGeometry args={[b.w * 0.3, 1.2, b.w * 0.4]} />
+          <meshStandardMaterial color={NEOTIX_REVEALS[1]} roughness={0.8} />
+        </mesh>
+      </group>
+    )
+  }
+
   if (b.shape === 5) {
     const { radius, drumHeight, domeHeight } = domeLayout(b)
     return (
@@ -1051,6 +1121,7 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
 const LANDMARK_CELL = { gx: 2, gz: -2 }
 
 function City({ missionId = 1 }) {
+  const pixelArt = useGameStore((s) => s.pixelArt)
   const buildingGroups = useRef(new Map())
   const flameRefs = useRef(new Map())
   const mainRefs = useRef(new Map())
@@ -1066,7 +1137,7 @@ function City({ missionId = 1 }) {
   // Detailed core (destructible) — seeded per mission so every mission map is
   // different. The core sits on the mission's city spot (a different side of
   // the island for every mission) and its grid is aligned with the avenues.
-  const { buildings, trees, parks, landmark, streets } = useMemo(() => {
+  const { buildings, trees, parks, plazas, landmark, streets } = useMemo(() => {
     const rng = mulberry32(cfg.seed)
     const map = cfg.map
     const step = cfg.map.coreStep || cfg.step
@@ -1082,6 +1153,7 @@ function City({ missionId = 1 }) {
 
     const list = []
     const parks = []
+    const plazas = []
     const treeSpots = []
 
     for (let gx = -extent; gx <= extent; gx++) {
@@ -1108,13 +1180,22 @@ function City({ missionId = 1 }) {
         }
         const h = (cfg.hMin + rng() * cfg.hVar) * layoutHeight(cfg.layout, Math.hypot(gx, gz))
         const w = Math.min(maxFootprint, (industrial ? 11 : 9) + rng() * (industrial ? 8 : 7))
-        const color = mutedColor(rng() < 0.42
-          ? NEUTRAL_COLORS[Math.floor(rng() * NEUTRAL_COLORS.length)]
-          : cfg.colors[Math.floor(rng() * cfg.colors.length)])
-        const trim = cfg.colors[Math.floor(rng() * cfg.colors.length)]
+        const color = pixelArt
+          ? NEOTIX_WALLS[Math.floor(rng() * NEOTIX_WALLS.length)]
+          : mutedColor(rng() < 0.42
+            ? NEUTRAL_COLORS[Math.floor(rng() * NEUTRAL_COLORS.length)]
+            : cfg.colors[Math.floor(rng() * cfg.colors.length)])
+        const trim = pixelArt
+          ? NEOTIX_ACCENTS[Math.floor(rng() * NEOTIX_ACCENTS.length)]
+          : cfg.colors[Math.floor(rng() * cfg.colors.length)]
         const shapeRoll = rng()
         let shape
-        if (industrial) {
+        if (pixelArt) {
+          // Neotix vocabulary: banded drums, striped slabs and low blocks,
+          // with the original shapes retained as supporting cast.
+          shape = shapeRoll < 0.3 ? 9 : shapeRoll < 0.55 ? 10 : shapeRoll < 0.72 ? 11
+            : shapeRoll < 0.82 ? 3 : shapeRoll < 0.9 ? 1 : shapeRoll < 0.96 ? 6 : 0
+        } else if (industrial) {
           shape = shapeRoll < 0.3 ? 0 : shapeRoll < 0.55 ? 1 : shapeRoll < 0.72 ? 2 : shapeRoll < 0.9 ? 3 : 4
         } else if (citadel) {
           shape = shapeRoll < 0.16 ? 5 : shapeRoll < 0.32 ? 8 : shapeRoll < 0.48 ? 1 : shapeRoll < 0.63 ? 0 : shapeRoll < 0.76 ? 3 : shapeRoll < 0.9 ? 2 : 4
@@ -1125,7 +1206,15 @@ function City({ missionId = 1 }) {
         }
         let height = h
         let width = w
-        if (shape === 6) {
+        if (shape === 11) {
+          // Low-rise blocks: the Windland diorama's ground-level shops.
+          height = 9 + rng() * 7
+          width = Math.min(width, 12)
+        } else if (shape === 9) {
+          height *= 1.08
+        } else if (shape === 10) {
+          height *= 1.16
+        } else if (shape === 6) {
           // Low-rise houses keep a human scale next to the towers.
           height = 8 + rng() * 5
           width = Math.min(width, 11)
@@ -1148,6 +1237,17 @@ function City({ missionId = 1 }) {
           roof: Math.floor(rng() * 3), seed: 1 + Math.floor(rng() * 1e6),
           lit: rng() > 0.35, burning: false, burnTimer: 0, rubble: false,
         })
+      }
+    }
+
+    // Layouts whose district gap strips the centre still get a readable civic
+    // heart: paved plaza tiles around (but never on) the control tower cell.
+    // These are decorative flats — no rng() calls, no destructible buildings,
+    // so mission balance and avenue geometry are untouched.
+    if (districtGap(cfg.layout, 0, 0)) {
+      for (const [gx, gz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const p = rotateAroundCity(map, gx * step, gz * step)
+        plazas.push({ x: p.x, z: p.z, w: step * 0.56 })
       }
     }
 
@@ -1192,11 +1292,12 @@ function City({ missionId = 1 }) {
       buildings: list,
       trees: treeSpots,
       parks,
+      plazas,
       landmark,
       streets: { avenueLines, localLines, localWidth, sidewalk },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missionId])
+  }, [missionId, pixelArt])
 
   useEffect(() => {
     gameRef.buildings = buildings
@@ -1269,6 +1370,9 @@ function City({ missionId = 1 }) {
     const asphaltPieces = []
     const sidewalkPieces = []
     const parkPieces = []
+    const plazaPieces = []
+    const kioskPieces = []
+    const planterPieces = []
     const { avenueLines, localLines, sidewalk } = streets
 
     const place = (geometry, line) => {
@@ -1346,6 +1450,21 @@ function City({ missionId = 1 }) {
       parkPieces.push(g)
     }
 
+    for (const plaza of plazas) {
+      const g = new THREE.BoxGeometry(plaza.w, 0.14, plaza.w)
+      projectFlatUVs(g, 4)
+      g.translate(plaza.x, 0.07, plaza.z)
+      plazaPieces.push(g)
+      // Low civilian mass: kiosks and planters give the civic gap a readable
+      // silhouette without becoming destructible targets.
+      const kiosk = new THREE.BoxGeometry(plaza.w * 0.32, 2.6, plaza.w * 0.32)
+      kiosk.translate(plaza.x, 1.3, plaza.z)
+      kioskPieces.push(kiosk)
+      const planter = new THREE.CylinderGeometry(plaza.w * 0.13, plaza.w * 0.13, 0.9, 8)
+      planter.translate(plaza.x + plaza.w * 0.29, 0.45, plaza.z + plaza.w * 0.29)
+      planterPieces.push(planter)
+    }
+
     const merge = (pieces) => {
       if (!pieces.length) return null
       const merged = mergeGeometries(pieces, false)
@@ -1357,8 +1476,11 @@ function City({ missionId = 1 }) {
       asphalt: merge(asphaltPieces),
       sidewalks: merge(sidewalkPieces),
       parks: merge(parkPieces),
+      plazas: merge(plazaPieces),
+      kiosks: merge(kioskPieces),
+      planters: merge(planterPieces),
     }
-  }, [streets, parks])
+  }, [streets, parks, plazas])
 
   return (
     <group>
@@ -1367,7 +1489,7 @@ function City({ missionId = 1 }) {
       <SkyExtras missionId={missionId} />
       {!lowQuality && <Searchlights />}
       {!lowQuality && <Birds />}
-      <FarCity missionId={missionId} />
+      <FarCity missionId={missionId} pixelArt={pixelArt} />
       {!lowQuality && <Flags map={cfg.map} />}
       {/* Animated foam ring at the island edge */}
       <mesh position={[0, 0.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -1429,6 +1551,29 @@ function City({ missionId = 1 }) {
             <meshStandardMaterial color={parkColor} roughness={front === 2 ? 0.4 : 0.95} metalness={front === 2 ? 0.1 : 0.02} />
           </mesh>
         )}
+        {paved.plazas && (
+          <mesh geometry={paved.plazas} receiveShadow>
+            <meshStandardMaterial
+              map={sidewalkTexture()}
+              normalMap={normalFrom(sidewalkTexture(), 0.8)}
+              roughnessMap={roughnessFrom(sidewalkTexture(), { contrast: 1.1, floor: 0.5 })}
+              normalScale={[0.4, 0.4]}
+              roughness={0.88}
+              metalness={0.04}
+              color={front === 2 ? '#dbeefe' : front === 3 ? '#6b584b' : '#e8e2d4'}
+            />
+          </mesh>
+        )}
+        {paved.kiosks && (
+          <mesh geometry={paved.kiosks} castShadow receiveShadow>
+            <meshStandardMaterial roughness={0.7} metalness={0.08} color={front === 2 ? '#bfe3fa' : front === 3 ? '#b45309' : '#d9b04a'} />
+          </mesh>
+        )}
+        {paved.planters && (
+          <mesh geometry={paved.planters} receiveShadow>
+            <meshStandardMaterial roughness={0.9} color={front === 2 ? '#4a7a6a' : '#3f7048'} />
+          </mesh>
+        )}
         <StreetFurniture avenueLines={streets.avenueLines} localLines={streets.localLines} />
         <Traffic lines={streets.avenueLines} />
         <Pedestrians lines={streets.avenueLines} sidewalk={streets.sidewalk} />
@@ -1454,8 +1599,31 @@ function City({ missionId = 1 }) {
       )}
 
       {/* City control tower - marks the heart of the district */}
-      <group position={[cfg.map.city.x, 0, cfg.map.city.z]} rotation-y={cfg.map.rotationY}>
+      <group name="city-control-tower" position={[cfg.map.city.x, 0, cfg.map.city.z]} rotation-y={cfg.map.rotationY}>
         <mesh castShadow receiveShadow position={[0, 1, 0]}><cylinderGeometry args={[15, 16, 2, 12]} /><meshStandardMaterial roughness={0.82} color={front === 2 ? '#647e94' : front === 3 ? '#1f1a19' : '#716d63'} /></mesh>
+        {/* Missions whose centre district gap strips the inner ring get a
+            paved dais and lit ring, so the plaza reads as a civic heart. */}
+        {districtGap(cfg.layout, 0, 0) && (
+          <group>
+            <mesh receiveShadow position={[0, 0.18, 0]}>
+              <cylinderGeometry args={[21, 22, 0.6, 16]} />
+              <meshStandardMaterial roughness={0.86} color={front === 2 ? '#9fb8c8' : front === 3 ? '#4a3c33' : '#a49c8c'} />
+            </mesh>
+            <mesh position={[0, 0.52, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[20, 0.55, 5, 28]} />
+              <meshStandardMaterial color={windowGlow} emissive={windowGlow} emissiveIntensity={0.45} roughness={0.55} />
+            </mesh>
+            {Array.from({ length: 8 }, (_, i) => {
+              const a = (i * Math.PI * 2) / 8
+              return (
+                <mesh key={i} position={[Math.cos(a) * 22, 0.9, Math.sin(a) * 22]}>
+                  <sphereGeometry args={[0.5, 8, 6]} />
+                  <meshStandardMaterial color={windowGlow} emissive={windowGlow} emissiveIntensity={0.6} roughness={0.5} />
+                </mesh>
+              )
+            })}
+          </group>
+        )}
         <mesh castShadow receiveShadow position={[0, 13, 0]} geometry={facadeCylinder(11, 22, 12)}>
           <meshPhysicalMaterial
             map={maps.map}

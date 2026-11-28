@@ -71,6 +71,7 @@ function detailPieces(b, simple = false) {
   const darkMetal = '#4d555c'
 
   const roofed = b.shape === 0 || b.shape === 1 || b.shape === 2 || b.shape === 3 || b.shape === 7
+    || b.shape === 9 || b.shape === 10 || b.shape === 11
   const topW = b.shape === 1 || b.shape === 2 ? w * 0.7 : b.shape === 7 ? w * 0.68 : w
   const topX = b.shape === 2 ? -w * 0.2 : 0
 
