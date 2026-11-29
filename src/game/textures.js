@@ -1022,8 +1022,140 @@ export function facadeMaps() {
     // recessed glass reads glossy/dark, raised masonry reads rough/light.
     normal: normalFromTexture(reliefTex, 2.4),
     rough: roughnessFrom(reliefTex, { contrast: 1.3, floor: 0.1, ceil: 0.96 }),
+    // Height map for materials that use bump instead of a tangent-space normal
+    // map (the low tier and the far skyline): recessed glass and proud mullions
+    // still catch raking light without paying for a normal-map fetch.
+    bump: bumpFrom(reliefTex, 0.55),
   }
   return _facadeMaps
+}
+
+// ---- Procedural sky / horizon environment --------------------------------
+// An equirectangular canvas is fed to PMREMGenerator so glass towers reflect a
+// real gradient (zenith -> horizon -> ground) plus a soft sun and cloud bands.
+// No external HDR ships with the game; the texture is regenerated per mission
+// weather so Crystal Haze, storm and ash skies all light the city differently.
+let _skyEnv = null
+let _skyEnvKey = ''
+export function skyEnvironmentTexture(weather = {}, size = 1024) {
+  const key = `${weather.type || 'clear'}|${weather.bg || ''}|${weather.fog || ''}|${size}`
+  if (_skyEnv && _skyEnvKey === key) return _skyEnv
+  if (_skyEnv) {
+    _skyEnv.dispose()
+    _skyEnv = null
+  }
+  const w = size
+  const h = size / 2
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  const type = weather.type || 'clear'
+  const bg = new THREE.Color(weather.bg || '#8fb7d8')
+  const fog = new THREE.Color(weather.fog || '#c9d6e2')
+  const zenith = bg.clone().multiplyScalar(type === 'ash' ? 0.62 : type === 'storm' ? 0.74 : 0.86)
+  const horizon = fog.clone().lerp(new THREE.Color('#ffffff'), type === 'blizzard' ? 0.28 : 0.14)
+  const ground = type === 'ash' ? new THREE.Color('#2a2422') : type === 'storm' ? new THREE.Color('#3f4a55') : new THREE.Color('#465862')
+
+  // Vertical sky dome. The horizon band is deliberately wider than the ground
+  // so towers pick up the bright skyline reflection at their mid-height.
+  const sky = ctx.createLinearGradient(0, 0, 0, h)
+  sky.addColorStop(0, `#${zenith.getHexString()}`)
+  sky.addColorStop(0.42, `#${bg.getHexString()}`)
+  sky.addColorStop(0.52, `#${horizon.getHexString()}`)
+  sky.addColorStop(0.58, `#${fog.getHexString()}`)
+  sky.addColorStop(0.72, `#${ground.getHexString()}`)
+  sky.addColorStop(1, `#${ground.clone().multiplyScalar(0.72).getHexString()}`)
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, w, h)
+
+  let seed = 0x7f4a7c15
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+
+  // Cloud bands: soft horizontal ellipses just above the horizon. They give the
+  // PMREM something with structure to blur, so glass shows moving cloud shapes
+  // instead of a flat studio reflection.
+  const cloudTint = type === 'ash' ? '#5b504a' : type === 'storm' ? '#9aa6b4' : '#ffffff'
+  for (let i = 0; i < 34; i++) {
+    const cx = random() * w
+    const cy = h * (0.2 + random() * 0.28)
+    const rx = 40 + random() * 170
+    const ry = 8 + random() * 26
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, rx)
+    g.addColorStop(0, `rgba(255,255,255,${0.05 + random() * 0.10})`)
+    g.addColorStop(0.55, `${cloudTint}${Math.floor(20 + random() * 26).toString(16).padStart(2, '0')}`)
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(1, ry / rx)
+    ctx.translate(-cx, -cy)
+    ctx.fillStyle = g
+    ctx.beginPath(); ctx.arc(cx, cy, rx, 0, Math.PI * 2); ctx.fill()
+    ctx.restore()
+  }
+
+  // Sun / key-light lobe. Storm and ash weather keep it dim and diffused.
+  const sunU = type === 'storm' ? 0.62 : 0.72
+  const sunV = 0.3
+  const sunX = sunU * w
+  const sunY = sunV * h
+  const sunColor = type === 'ash' ? 'rgba(255,150,80,' : type === 'storm' ? 'rgba(220,230,240,' : 'rgba(255,244,214,'
+  const sun = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, w * 0.17)
+  sun.addColorStop(0, `${sunColor}${type === 'storm' ? 0.55 : 0.95})`)
+  sun.addColorStop(0.12, `${sunColor}${type === 'storm' ? 0.28 : 0.55})`)
+  sun.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = sun
+  ctx.fillRect(0, 0, w, h)
+
+  // A faint cool counter-light opposite the sun keeps shadowed metal from
+  // going pure black in the environment pass.
+  const bounce = ctx.createRadialGradient(w * 0.24, h * 0.46, 4, w * 0.24, h * 0.46, w * 0.24)
+  bounce.addColorStop(0, type === 'ash' ? 'rgba(90,120,150,0.18)' : 'rgba(160,200,240,0.22)')
+  bounce.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = bounce
+  ctx.fillRect(0, 0, w, h)
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.mapping = THREE.EquirectangularReflectionMapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = false
+  tex.needsUpdate = true
+  _skyEnv = tex
+  _skyEnvKey = key
+  return tex
+}
+
+// Helipad marking for flat rooftops. Drawn once and shared by every instanced
+// pad; the H and ring read clearly from flight altitude.
+let _helipad = null
+export function helipadTexture() {
+  if (_helipad) return _helipad
+  _helipad = makeCanvas(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#3c4248'; ctx.fillRect(0, 0, w, h)
+    // Asphalt speckle.
+    for (let i = 0; i < 1800; i++) {
+      const v = 40 + Math.random() * 70
+      ctx.fillStyle = `rgba(${v},${v},${v},${0.12 + Math.random() * 0.2})`
+      ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2)
+    }
+    ctx.strokeStyle = '#f4f1e8'
+    ctx.lineWidth = 9
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, w * 0.34, 0, Math.PI * 2); ctx.stroke()
+    ctx.lineWidth = 3
+    ctx.beginPath(); ctx.arc(w / 2, h / 2, w * 0.25, 0, Math.PI * 2); ctx.stroke()
+    // Bold H.
+    ctx.fillStyle = '#f4f1e8'
+    const bw = w * 0.09, bh = h * 0.32, gap = w * 0.12
+    ctx.fillRect(w / 2 - gap - bw / 2, h / 2 - bh / 2, bw, bh)
+    ctx.fillRect(w / 2 + gap - bw / 2, h / 2 - bh / 2, bw, bh)
+    ctx.fillRect(w / 2 - gap, h / 2 - bw / 2, gap * 2, bw)
+  })
+  return _helipad
 }
 
 function asphaltBase(ctx, w, h, random, tint = '#3a3f45') {
@@ -1343,6 +1475,9 @@ export function oceanWaveTexture() {
       ctx.fillRect(random() * w, random() * h, 1 + random() * 3, 1)
     }
   })
+  // The colour map tiles 8×8; the height map used for the baked normals must
+  // share that repeat or the waves read 8× coarser than their own highlights.
+  _oceanWaves.repeat.copy(oceanTexture().repeat)
   return _oceanWaves
 }
 

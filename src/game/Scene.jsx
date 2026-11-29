@@ -15,7 +15,7 @@ import { calcDragonHp, mapConfig } from './balance.js'
 import { GUN_HEAT, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
 import { fireDrainPerSecond } from './fire.js'
 import { rocketCooldown } from './upgradeStats.js'
-import { raidApproachPoint } from './dragonRouting.js'
+import { raidApproachPoint, keepDragonClear } from './dragonRouting.js'
 import { staggerDragon } from './dragonBehaviour.js'
 import { firstBuildingHitT } from './projectileOcclusion.js'
 import { audio } from './audio.js'
@@ -24,10 +24,11 @@ import SkyDome from './SkyDome.jsx'
 import { useQualityTier, pixelGranularity } from './quality.js'
 import { PixelPalette } from './PixelPalette.jsx'
 import { PixelOutline } from './PixelOutline.jsx'
-import { Environment, Lightformer, Clouds, Cloud } from '@react-three/drei'
+import { Clouds, Cloud } from '@react-three/drei'
 import { EffectComposer, Vignette, ChromaticAberration, SMAA, N8AO, Pixelation } from '@react-three/postprocessing'
 import { RadialBlur, WarmGrade } from './FlightGrade.jsx'
 import { BlendFunction } from 'postprocessing'
+import { skyEnvironmentTexture } from './textures.js'
 
 const LASER_SPEED = 280
 const _ray = new THREE.Vector3()
@@ -38,6 +39,36 @@ const _zAxis = new THREE.Vector3(0, 0, 1)
 const _gunOffset = new THREE.Vector3()
 
 const DEFAULT_BOSS_THEME = { name: 'Elder Serpent', body: '#6d3b2a', dark: '#3b1f16', breath: '#f97316', scale: 4.6 }
+
+// Procedural sky -> PMREM environment. A canvas equirect (zenith gradient,
+// horizon band, sun lobe, cloud streaks) is prefiltered by PMREMGenerator and
+// assigned to scene.environment, so glass towers and metal airframes reflect
+// the actual mission sky instead of a neutral studio probe.
+function SkyEnvironment({ weather }) {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const tier = useQualityTier()
+  const texture = useMemo(
+    () => skyEnvironmentTexture(weather, Math.max(256, tier.envResolution * 2)),
+    [weather, tier.envResolution],
+  )
+  useEffect(() => {
+    const pmrem = new THREE.PMREMGenerator(gl)
+    pmrem.compileEquirectangularShader()
+    const target = pmrem.fromEquirectangular(texture)
+    const previous = scene.environment
+    const previousIntensity = scene.environmentIntensity
+    scene.environment = target.texture
+    scene.environmentIntensity = weather.type === 'storm' ? 0.7 : weather.type === 'ash' ? 0.85 : 1
+    return () => {
+      scene.environment = previous
+      scene.environmentIntensity = previousIntensity
+      target.dispose()
+      pmrem.dispose()
+    }
+  }, [gl, scene, texture, weather.type])
+  return null
+}
 
 export default function Scene() {
   const phase = useGameStore((s) => s.phase)
@@ -167,6 +198,9 @@ export default function Scene() {
         if (worldR > 640) { sx = (sx / worldR) * 640; sz = (sz / worldR) * 640 }
         spawnPosition = new THREE.Vector3(sx, altitude, sz)
       }
+      // A spawn radius of ~600 m can land on top of a supertall footprint;
+      // make sure no dragon is ever born inside masonry.
+      keepDragonClear(spawnPosition, gameRef.coreCityGrid, gameRef.farCityGrid)
       // First fly to a holding point 260m from the city. Raid assignment is
       // handled by Dragon.jsx after modeTimer expires and fire pressure allows.
       const outward = new THREE.Vector3(
@@ -582,8 +616,8 @@ export default function Scene() {
         shadow-camera-top={350}
         shadow-camera-bottom={-350}
         shadow-camera-far={600}
-        shadow-bias={-0.0002}
-        shadow-normalBias={1.1}
+        shadow-bias={-0.00035}
+        shadow-normalBias={0.12}
         shadow-radius={tier.shadowRadius}
         onUpdate={(l) => l.shadow.camera.updateProjectionMatrix()}
       />
@@ -595,21 +629,10 @@ export default function Scene() {
       <fog attach="fog" args={[weather.fog, storm ? 170 : 260, storm ? 1600 : 2600]} />
       <color attach="background" args={[weather.bg]} />
       <SkyDome weather={weather} />
-      {/* Photoreal PBR environment: procedural sky + PMREM lightformers (no
-          external HDR). Always present — metallic gunmetal/olive undersides
-          render near-black without an environment, even on the low tier. */}
-      <Environment resolution={Math.max(32, tier.envResolution)} frames={1}>
-          <group rotation={[-Math.PI / 3, 0, 0]}>
-            <Lightformer form="circle" intensity={storm ? 1.2 : 4} color={storm ? '#aab6c4' : '#ffffff'} position={[0, 5, -9]} scale={2} />
-            <Lightformer intensity={storm ? 0.8 : 2} color={storm ? '#8d99a8' : '#ffffff'} position={[0, -5, -9]} scale={2} />
-            <Lightformer intensity={storm ? 0.8 : 2} color={storm ? '#93a1b0' : '#ffffff'} position={[-5, 0, -1]} scale={1} />
-            <Lightformer intensity={storm ? 0.8 : 2} color={storm ? '#93a1b0' : '#ffffff'} position={[5, 0, -1]} scale={1} />
-            {/* Horizon strips give glass and metal a warm/cool gradient to
-                reflect, instead of one uniform white studio highlight. */}
-            <Lightformer form="rect" intensity={storm ? 0.5 : 1.3} color={storm ? '#9aa5ae' : '#ffd2a0'} position={[0, -2.4, -8]} scale={[7, 1.2, 1]} />
-            <Lightformer form="rect" intensity={storm ? 0.4 : 0.9} color={storm ? '#8d99a8' : '#9fd4ff'} position={[0, 3.2, 7]} scale={[6, 1, 1]} />
-          </group>
-      </Environment>
+      {/* Procedural sky/horizon PMREM environment (no external HDR). Glass
+          towers, gunmetal undersides and wet asphalt all reflect the mission's
+          actual sky colour; the probe is rebuilt per weather. */}
+      <SkyEnvironment weather={weather} />
       {tier.cloudCount > 0 && (
         <Clouds limit={tier.cloudCount * 50}>
           <Cloud seed={1} scale={2.4} volume={mission && mission.id >= 6 ? 5 : 8} color={storm ? '#5d6a7c' : '#ffffff'} fade={120} bounds={[280, 16, 280]} position={[0, 95, 0]} speed={0.12} />

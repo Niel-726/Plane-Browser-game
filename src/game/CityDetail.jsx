@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { mulberry32 } from './balance.js'
 import { domeShellGeometry, facadeCylinder, gableRoofGeometry, roofCapGeometry } from './cityGeometry.js'
-import { roofTileTexture, signMaps, normalFrom, roughnessFrom } from './textures.js'
+import { roofTileTexture, signMaps, normalFrom, roughnessFrom, helipadTexture } from './textures.js'
 
 // Structural detail for the city: everything that used to be a dozen separate
 // meshes per building (plinths, bands, aerials, water tanks, balconies, roof
@@ -80,13 +80,28 @@ function detailPieces(b, simple = false) {
   addPiece(list, new THREE.BoxGeometry(w * 0.42, 0.2, 1.1), lightStone, [0, 0.6, half + 0.9])
   addPiece(list, new THREE.BoxGeometry(w * 0.36, 0.2, 0.6), stone, [0, 0.8, half + 0.55])
 
-  // Ground-floor entrance: frame, recessed doors, canopy on struts.
-  addPiece(list, new THREE.BoxGeometry(3.2, 3.7, 0.12), lightStone, [0, 2.2, half + 0.02])
-  addPiece(list, new THREE.BoxGeometry(2.5, 3.1, 0.16), '#242c33', [0, 2.0, half + 0.1])
-  addPiece(list, new THREE.BoxGeometry(0.12, 3.1, 0.16), lightStone, [0, 2.0, half + 0.14])
-  addPiece(list, new THREE.BoxGeometry(4.6, 0.22, 2.0), trim, [0, 4.25, half + 0.95])
-  addPiece(list, new THREE.BoxGeometry(0.12, 3.8, 0.12), darkMetal, [-2.1, 2.1, half + 1.8])
-  addPiece(list, new THREE.BoxGeometry(0.12, 3.8, 0.12), darkMetal, [2.1, 2.1, half + 1.8])
+  // Ground-level ambient occlusion / weathering. Three thin skirts fade from
+  // road grime at the pavement to the plinth tone, so the base of every facade
+  // settles into the street instead of meeting it with a hard seam.
+  addPiece(list, new THREE.BoxGeometry(w + 2.1, 0.14, w + 2.1), '#454b50', [0, 0.07, 0])
+  addPiece(list, new THREE.BoxGeometry(w + 2.0, 0.12, w + 2.0), '#596066', [0, 0.2, 0])
+  addPiece(list, new THREE.BoxGeometry(w + 1.9, 0.1, w + 1.9), '#6f777c', [0, 0.31, 0])
+
+  // Round towers get a machined base collar rather than a square skirt.
+  if (b.shape === 3) {
+    addPiece(list, new THREE.CylinderGeometry(half + 0.95, half + 1.1, 1.1, 20), stone, [0, 0.55, 0])
+  }
+
+  // Ground-floor entrance: frame, recessed doors, canopy on struts. Warehouses
+  // use their own loading-dock doors + canopy instead, so skip the shopfront.
+  if (b.shape !== 12) {
+    addPiece(list, new THREE.BoxGeometry(3.2, 3.7, 0.12), lightStone, [0, 2.2, half + 0.02])
+    addPiece(list, new THREE.BoxGeometry(2.5, 3.1, 0.16), '#242c33', [0, 2.0, half + 0.1])
+    addPiece(list, new THREE.BoxGeometry(0.12, 3.1, 0.16), lightStone, [0, 2.0, half + 0.14])
+    addPiece(list, new THREE.BoxGeometry(4.6, 0.22, 2.0), trim, [0, 4.25, half + 0.95])
+    addPiece(list, new THREE.BoxGeometry(0.12, 3.8, 0.12), darkMetal, [-2.1, 2.1, half + 1.8])
+    addPiece(list, new THREE.BoxGeometry(0.12, 3.8, 0.12), darkMetal, [2.1, 2.1, half + 1.8])
+  }
 
   if (roofed) {
     if (b.shape === 3) {
@@ -125,6 +140,24 @@ function detailPieces(b, simple = false) {
     }
   }
 
+  // Brutalist blocks (shapes 1/2): deep vertical concrete fins and a heavy
+  // floor band, so the matte material reads as board-formed mass rather than a
+  // plain painted box.
+  if (!simple && (b.shape === 1 || b.shape === 2) && h > 16) {
+    const finW = 0.55
+    for (const sx of [-1, 1]) {
+      for (let i = -1; i <= 1; i++) {
+        addPiece(list, new THREE.BoxGeometry(finW, h * 0.58, finW), stone,
+          [sx * (half - 0.15), h * 0.32, i * half * 0.44])
+      }
+    }
+    const bands = Math.min(4, Math.max(1, Math.floor(h / 12)))
+    for (let i = 1; i <= bands; i++) {
+      addPiece(list, new THREE.BoxGeometry(w + 0.3, 0.3, w + 0.3), lightStone,
+        [0, 3 + i * (h * 0.5) / bands, 0])
+    }
+  }
+
   // Service pipe running down one side, a common city detail.
   if (!simple) addPiece(list, new THREE.CylinderGeometry(0.14, 0.14, h * 0.92, 6), darkMetal, [half + 0.12, h * 0.46, -half * 0.35])
 
@@ -140,20 +173,36 @@ function detailPieces(b, simple = false) {
     // BuildingExtras; the merged detail keeps chimney and porch step.
     addPiece(list, new THREE.BoxGeometry(0.9, 2.6, 0.9), '#8e5d4a', [half * 0.5, h + h * 0.42, -half * 0.35])
     addPiece(list, new THREE.BoxGeometry(1.1, 0.16, 1.1), '#5c4034', [half * 0.5, h + h * 0.62, -half * 0.35])
+  } else if (b.shape === 12) {
+    // Industrial warehouse: roller doors under the dock canopy, roof vents and
+    // a small plant room. The pitched shingle roof is added in BuildingExtras.
+    for (let i = -1; i <= 1; i++) {
+      addPiece(list, new THREE.BoxGeometry(2.4, 3.4, 0.16), '#3a4248', [i * w * 0.22, 1.9, half + 0.08])
+      addPiece(list, new THREE.BoxGeometry(2.7, 0.18, 0.24), '#8a9298', [i * w * 0.22, 3.72, half + 0.1])
+    }
+    for (let i = 0; i < 3; i++) {
+      addPiece(list, new THREE.CylinderGeometry(0.34, 0.38, 0.8, 8), '#7c858c',
+        [topX - topW * 0.26 + i * topW * 0.26, h + 0.6, -topW * 0.16])
+    }
+    addPiece(list, new THREE.BoxGeometry(w * 0.28, 2.2, w * 0.2), '#8b949a', [topX + w * 0.26, h + 1.1, w * 0.18])
   } else if (b.shape === 5) {
     const dome = domeLayout(b)
     addPiece(list, new THREE.TorusGeometry(dome.radius + 0.35, 0.34, 6, 24), '#c8a24c', [0, dome.drumHeight, 0], [Math.PI / 2, 0, 0])
     addPiece(list, new THREE.CylinderGeometry(1.5, 1.8, 2.4, 8), '#c8a24c', [0, dome.apex + 0.4, 0])
     addPiece(list, new THREE.SphereGeometry(0.5, 8, 6), '#f2d98a', [0, dome.apex + 2.4, 0])
   } else if (b.roof === 1) {
-    // Water tank on a leg frame.
+    // Water tank on a leg frame. Height is capped so its apex stays inside the
+    // published blockH (h + 4.3) instead of becoming an invisible collision
+    // obstacle above the visible roof.
     const r = w * 0.19
-    const tankY = h + 1.6 + w * 0.22
+    const tankH = Math.min(w * 0.34, 1.6)
+    const capH = Math.min(w * 0.12, 0.7)
+    const tankY = h + 1.7 + tankH / 2
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       addPiece(list, new THREE.BoxGeometry(0.18, 1.7, 0.18), darkMetal, [topX + sx * r * 0.72, h + 0.85, sz * r * 0.72])
     }
-    addPiece(list, new THREE.CylinderGeometry(r, r, w * 0.34, 12), '#8a6242', [topX, tankY, 0])
-    addPiece(list, new THREE.ConeGeometry(r * 1.08, w * 0.12, 12), '#5f4530', [topX, tankY + w * 0.23, 0])
+    addPiece(list, new THREE.CylinderGeometry(r, r, tankH, 12), '#8a6242', [topX, tankY, 0])
+    addPiece(list, new THREE.ConeGeometry(r * 1.08, capH, 12), '#5f4530', [topX, tankY + tankH / 2 + capH / 2, 0])
   } else if (b.roof === 2) {
     // Roof garden: planting bed and a few trees.
     addPiece(list, new THREE.BoxGeometry(topW * 0.62, 0.24, topW * 0.62), '#3f7048', [topX, h + 0.16, 0])
@@ -168,6 +217,34 @@ function detailPieces(b, simple = false) {
     addPiece(list, new THREE.BoxGeometry(1.9, 0.9, 1.4), '#9aa2a8', [topX - topW * gearOffset, h + 0.5, topW * gearOffset])
     addPiece(list, new THREE.BoxGeometry(1.4, 0.8, 1.2), '#7c858c', [topX + topW * gearOffset, h + 0.45, -topW * gearOffset * 0.8])
     addPiece(list, new THREE.CylinderGeometry(0.42, 0.42, 0.5, 10), '#5a6269', [topX + topW * 0.08, h + 0.3, 0])
+  }
+
+  // Mechanical penthouse on tall flat roofs. It stays below the published
+  // blockH (h + 4.3) so the collision volume still matches the visible top.
+  if (roofed && b.shape !== 3 && h > 24 && rng() > 0.4) {
+    const pw = topW * 0.34
+    const pd = topW * 0.24
+    const ph = 1.7 + rng() * 0.7
+    const px = topX + topW * 0.12
+    const pz = -topW * 0.12
+    addPiece(list, new THREE.BoxGeometry(pw, ph, pd), '#8d969c', [px, h + ph / 2 + 0.2, pz])
+    for (let i = 0; i < 3; i++) {
+      addPiece(list, new THREE.BoxGeometry(pw + 0.14, 0.14, pd + 0.14), '#5d666c',
+        [px, h + 0.5 + i * 0.55, pz])
+    }
+    // Communications spire is only added where the mass has headroom above
+    // the roof (shape 7 publishes a much taller blockH).
+    if (b.shape === 7) {
+      const mastH = 5 + rng() * 5
+      addPiece(list, new THREE.CylinderGeometry(0.09, 0.16, mastH, 6), darkMetal,
+        [px + pw * 0.34, h + ph + mastH / 2 + 0.2, pz])
+      for (let i = 0; i < 3; i++) {
+        addPiece(list, new THREE.BoxGeometry(1.2 - i * 0.3, 0.09, 0.09), darkMetal,
+          [px + pw * 0.34, h + ph + 1.2 + i * mastH * 0.24, pz])
+      }
+      addPiece(list, new THREE.SphereGeometry(0.32, 8, 6), '#ff5a4a',
+        [px + pw * 0.34, h + ph + mastH + 0.4, pz])
+    }
   }
 
   // Taller towers carry a solar array and, on some, a rooftop billboard. Both
@@ -211,15 +288,20 @@ export function buildingDetailGeometry(b, simple = false) {
 
 export function BuildingExtras({ building, simple = false }) {
   const geometry = useMemo(() => buildingDetailGeometry(building, simple), [building, simple])
+  const gable = building.shape === 6
+    ? { w: building.w * 1.08, h: building.h * 0.6, y: building.h + 0.05 }
+    : building.shape === 12
+      ? { w: building.w * 1.02, h: building.h * 0.34, y: building.h + 0.3 }
+      : null
   if (!geometry) return null
   return (
     <group>
       <mesh geometry={geometry} material={detailMaterial()} castShadow receiveShadow />
-      {building.shape === 6 && (
+      {gable && (
         <mesh
-          geometry={gableRoofGeometry(building.w * 1.08, building.h * 0.6, building.w * 1.08)}
+          geometry={gableRoofGeometry(gable.w, gable.h, gable.w)}
           castShadow receiveShadow
-          position={[0, building.h + 0.05, 0]}
+          position={[0, gable.y, 0]}
         >
           <meshStandardMaterial
             map={roofTileTexture()}
@@ -594,29 +676,47 @@ export function StreetFurniture({ avenueLines = [], localLines = [] }) {
 }
 
 // ---- Rooftop life --------------------------------------------------------
-// Antenna masts with pulsing aviation beacons and HVAC fans that actually spin.
+// Antenna masts with pulsing aviation beacons, HVAC fans that actually spin,
+// and marked helipads on the flat-top towers.
 export function RooftopLife({ buildings }) {
   const beaconRef = useRef()
   const mastRef = useRef()
   const fanRef = useRef()
+  const padRef = useRef()
+  const padBaseRef = useRef()
 
   const data = useMemo(() => {
     const beacons = []
     const fans = []
+    const pads = []
     for (const b of buildings) {
       if (b.h < 26) continue
-      beacons.push({ x: b.x, z: b.z, y: b.h + 6.0 })
+      // Taller / more important towers get a taller comms mast, and the beacon
+      // rides its top so the light never floats below the visible aerial.
+      // Keep the beacon sphere inside blockH (h + 4.3). The far skyline can
+      // afford taller aerials; the destructible core has a real collider.
+      const tallMast = b.h > 38 && (b.shape === 7 || b.shape === 0) && b.seed % 3 === 0
+      const mastH = tallMast ? 3.3 : 3.0
+      beacons.push({ x: b.x, z: b.z, y: b.h + mastH + 0.4, mastH })
       if (b.h > 34 && fans.length < 40) {
         fans.push({ x: b.x + b.w * 0.24, z: b.z - b.w * 0.18, y: b.h + 0.95, speed: 1.4 + (b.h % 7) * 0.2, phase: b.seed % 6 })
       }
+      const flatTop = b.shape === 0 || b.shape === 7 || b.shape === 10 || b.shape === 11
+      if (flatTop && b.h > 52 && b.w > 9 && b.seed % 4 === 0 && pads.length < 18) {
+        pads.push({ x: b.x + b.w * 0.17, z: b.z - b.w * 0.13, y: b.h + 0.2, s: b.w * 0.3 })
+      }
     }
-    return { beacons, fans }
+    return { beacons, fans, pads }
   }, [buildings])
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
     if (mastRef.current) {
-      data.beacons.forEach((b, i) => mastRef.current.setMatrixAt(i, m.makeTranslation(b.x, b.y - 2.6, b.z)))
+      data.beacons.forEach((b, i) => {
+        m.compose(new THREE.Vector3(b.x, b.y - b.mastH / 2 - 0.4, b.z), q, new THREE.Vector3(1, b.mastH, 1))
+        mastRef.current.setMatrixAt(i, m)
+      })
       mastRef.current.instanceMatrix.needsUpdate = true
     }
     if (beaconRef.current) {
@@ -626,6 +726,20 @@ export function RooftopLife({ buildings }) {
     if (fanRef.current) {
       data.fans.forEach((f, i) => fanRef.current.setMatrixAt(i, m.makeTranslation(f.x, f.y, f.z)))
       fanRef.current.instanceMatrix.needsUpdate = true
+    }
+    if (padBaseRef.current) {
+      data.pads.forEach((p, i) => {
+        m.compose(new THREE.Vector3(p.x, p.y - 0.1, p.z), q, new THREE.Vector3(p.s, 1, p.s))
+        padBaseRef.current.setMatrixAt(i, m)
+      })
+      padBaseRef.current.instanceMatrix.needsUpdate = true
+    }
+    if (padRef.current) {
+      data.pads.forEach((p, i) => {
+        m.compose(new THREE.Vector3(p.x, p.y, p.z), q, new THREE.Vector3(p.s, 1, p.s))
+        padRef.current.setMatrixAt(i, m)
+      })
+      padRef.current.instanceMatrix.needsUpdate = true
     }
   }, [data])
 
@@ -660,7 +774,7 @@ export function RooftopLife({ buildings }) {
   return (
     <group>
       <instancedMesh ref={mastRef} args={[undefined, undefined, data.beacons.length]}>
-        <cylinderGeometry args={[0.09, 0.14, 5.2, 5]} />
+        <cylinderGeometry args={[0.09, 0.14, 1, 5]} />
         <meshStandardMaterial roughness={0.45} metalness={0.6} color="#39424a" />
       </instancedMesh>
       <instancedMesh ref={beaconRef} args={[undefined, undefined, data.beacons.length]}>
@@ -672,6 +786,18 @@ export function RooftopLife({ buildings }) {
           <boxGeometry args={[1.7, 0.08, 0.34]} />
           <meshStandardMaterial roughness={0.5} metalness={0.4} color="#8d959c" />
         </instancedMesh>
+      )}
+      {data.pads.length > 0 && (
+        <>
+          <instancedMesh ref={padBaseRef} args={[undefined, undefined, data.pads.length]} receiveShadow>
+            <cylinderGeometry args={[0.5, 0.5, 0.16, 20]} />
+            <meshStandardMaterial roughness={0.85} metalness={0.12} color="#5a6167" />
+          </instancedMesh>
+          <instancedMesh ref={padRef} args={[undefined, undefined, data.pads.length]} receiveShadow>
+            <cylinderGeometry args={[0.5, 0.5, 0.1, 24]} />
+            <meshStandardMaterial map={helipadTexture()} roughness={0.7} metalness={0.12} envMapIntensity={0.8} />
+          </instancedMesh>
+        </>
       )}
     </group>
   )

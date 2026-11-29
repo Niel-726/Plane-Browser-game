@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { buildFarCityGrid, avoidFarCity, CITY_GRID_CELL } from '../game/dragonRouting.js'
+import {
+  buildFarCityGrid, avoidFarCity, avoidCityBuildings, keepDragonClear, CITY_GRID_CELL,
+} from '../game/dragonRouting.js'
 
 const tower = (x, z, h = 100, w = 14, d = 12) => ({ x, z, h, w, d, kind: 0 })
 
@@ -52,5 +54,38 @@ describe('far-city dragon avoidance', () => {
     const side = data.avoidSide
     avoidFarCity(pos, dir, data, grid, 0.016)
     expect(data.avoidSide).toBe(side)
+  })
+})
+
+describe('core-city dragon avoidance', () => {
+  const core = (h = 120) => ({ x: 0, z: -20, w: 20, d: 20, h: 40, blockH: h })
+
+  it('uses the published core roof height instead of the raw box height', () => {
+    const grid = buildFarCityGrid([core(150)], CITY_GRID_CELL)
+    const item = grid.get('0,-1')[0]
+    expect(item.blockH).toBe(150)
+    expect(item.top).toBe(150)
+  })
+
+  it('steers away from a core tower directly ahead', () => {
+    const grid = buildFarCityGrid([core(150)], CITY_GRID_CELL)
+    const pos = new THREE.Vector3(0, 160, -90)
+    const dir = new THREE.Vector3(0, 0, 1)
+    const steer = avoidCityBuildings(pos, dir, {}, grid, null, 0.016)
+    expect(steer).not.toBe(null)
+    expect(steer.y).toBeGreaterThan(0)
+  })
+
+  it('ignores core towers when flying above their roof', () => {
+    const grid = buildFarCityGrid([core(100)], CITY_GRID_CELL)
+    const pos = new THREE.Vector3(0, 200, -90)
+    expect(avoidCityBuildings(pos, new THREE.Vector3(0, 0, 1), {}, grid, null, 0.016)).toBe(null)
+  })
+
+  it('pushes a dragon out of a footprint it has already entered', () => {
+    const grid = buildFarCityGrid([{ x: 0, z: 0, w: 20, d: 20, h: 40, blockH: 120 }], CITY_GRID_CELL)
+    const pos = new THREE.Vector3(2, 80, 1)
+    keepDragonClear(pos, grid, null)
+    expect(Math.abs(pos.x) >= 22 || Math.abs(pos.z) >= 22).toBe(true)
   })
 })

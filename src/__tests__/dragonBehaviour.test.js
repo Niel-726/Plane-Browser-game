@@ -5,7 +5,7 @@ import {
   STAGGER_HIT_TIME,
   STAGGER_BURST_CAP,
 } from '../game/dragonBehaviour.js'
-import { mapConfig, rotateAroundCity, rotateToWorld, avenueSegment, MAP_ISLAND_RADIUS } from '../game/balance.js'
+import { mapConfig, rotateAroundCity, rotateToWorld, avenueSegment, MAP_ISLAND_RADIUS, MAP_APPROACH_DISTANCE } from '../game/balance.js'
 import { MISSIONS } from '../config/missions.js'
 
 describe('dragon hit reaction', () => {
@@ -94,14 +94,21 @@ describe('per-mission map placement', () => {
     expect(new Set(bearings).size).toBeGreaterThan(10)
   })
 
-  it('spawns the player facing the city at a consistent range', () => {
+  it('starts the player outside the island in mid air, facing the city', () => {
     for (const m of MISSIONS) {
       const map = mapConfig(m.id)
+      // Entry is over open water beyond the coastline, at a flight altitude
+      // rather than on the deck or above the whole skyline.
+      expect(Math.hypot(map.spawn.x, map.spawn.z)).toBeCloseTo(
+        MAP_ISLAND_RADIUS + MAP_APPROACH_DISTANCE, 4,
+      )
+      expect(map.spawn.y).toBeGreaterThan(100)
+      expect(map.spawn.y).toBeLessThan(260)
       const dx = map.city.x - map.spawn.x
       const dz = map.city.z - map.spawn.z
       const dist = Math.hypot(dx, dz)
-      expect(dist).toBeGreaterThan(250)
-      expect(dist).toBeLessThan(400)
+      expect(dist).toBeGreaterThan(500)
+      expect(dist).toBeLessThan(1100)
       // The heading must point at the city: forward is local -Z rotated by yaw.
       const fx = -Math.sin(map.spawn.yaw), fz = -Math.cos(map.spawn.yaw)
       expect(fx * dx + fz * dz).toBeCloseTo(dist, 4)

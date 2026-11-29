@@ -8,7 +8,12 @@ import { FACADE_MODULE } from './textures.js'
 function capCache(cache, limit) {
   if (cache.size <= limit) return
   const oldest = cache.keys().next().value
-  if (oldest !== undefined) cache.delete(oldest)
+  if (oldest === undefined) return
+  const evicted = cache.get(oldest)
+  // Release the GPU buffers too; deleting the Map entry alone leaks a VBO per
+  // evicted variant across missions and StrictMode remounts.
+  if (evicted && typeof evicted.dispose === 'function') evicted.dispose()
+  cache.delete(oldest)
 }
 
 // World-space UV mapping for city geometry.
@@ -83,9 +88,44 @@ export function instanceFacadeUV(material, { bay = FACADE_MODULE.width, floor = 
   #ifdef USE_EMISSIVEMAP
     vEmissiveMapUv = facadeUV;
   #endif
+  #ifdef USE_BUMPMAP
+    vBumpMapUv = facadeUV;
+  #endif
 #endif`)
   }
   material.customProgramCacheKey = () => 'instance-facade-uv'
+  return material
+}
+
+// Ground-level ambient occlusion / weathering.
+//
+// Real buildings darken where the facade meets the pavement: splash-back, dirt
+// and the sky being occluded by the street. This injects a smooth world-space
+// height falloff into the material instead of adding a transparent decal mesh
+// per building, so the whole city gets the gradient for free.
+export function facadeBaseAO(material, { height = 12, floor = 0.58 } = {}) {
+  const previous = material.onBeforeCompile
+  material.onBeforeCompile = (shader, renderer) => {
+    if (previous) previous.call(material, shader, renderer)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+varying float vFacadeWorldY;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vec4 facadeWorldPosition = modelMatrix * vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  facadeWorldPosition = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+#endif
+vFacadeWorldY = facadeWorldPosition.y;`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vFacadeWorldY;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float facadeGroundAO = smoothstep(0.0, ${height.toFixed(1)}, vFacadeWorldY);
+diffuseColor.rgb *= mix(${floor.toFixed(3)}, 1.0, facadeGroundAO);`)
+  }
+  const previousKey = material.customProgramCacheKey ? material.customProgramCacheKey.bind(material) : null
+  material.customProgramCacheKey = () => `facade-ao-${height}-${floor}-${previousKey ? previousKey() : ''}`
+  material.needsUpdate = true
   return material
 }
 
@@ -157,20 +197,65 @@ export function facadeCylinder(radius, height, segments = 16) {
 // into one geometry so a landmark tower still costs a single draw call. Each
 // tier projects its own facade module, so windows stay storey-high on the
 // narrower upper tiers instead of stretching.
+//
+// The silhouette is deliberately architectural rather than three boxes on top
+// of each other: a wider ground plinth/collar, a concrete ledge at every tier
+// shoulder, and a raised parapet rim at the roof. All of it is merged, so the
+// extra depth costs no additional draw calls.
 const _tiered = new Map()
-export function tieredTowerGeometry(w, h, d, tiers = 3) {
-  const key = `${w.toFixed(1)}|${h.toFixed(1)}|${d.toFixed(1)}|${tiers}`
+export function tieredTowerGeometry(w, h, d, tiers = 3, {
+  plinth = true,
+  ledges = true,
+  parapet = true,
+  shrinkStep = 0.16,
+} = {}) {
+  const key = `${w.toFixed(1)}|${h.toFixed(1)}|${d.toFixed(1)}|${tiers}|${plinth ? 1 : 0}${ledges ? 1 : 0}${parapet ? 1 : 0}|${shrinkStep}`
   if (!_tiered.has(key)) {
     const pieces = []
+    if (plinth) {
+      const g = new THREE.BoxGeometry(w + 1.6, 1.4, d + 1.6)
+      g.translate(0, 0.7, 0)
+      projectFacadeUVs(g, { roof: [0.5, 0.03] })
+      pieces.push(g)
+    }
     let y = 0
+    let topW = w
+    let topD = d
     for (let i = 0; i < tiers; i++) {
       const th = i === 0 ? h * 0.56 : (h * 0.44) / (tiers - 1)
-      const shrink = 1 - i * 0.16
-      const g = new THREE.BoxGeometry(w * shrink, th, d * shrink)
+      const shrink = 1 - i * shrinkStep
+      topW = w * shrink
+      topD = d * shrink
+      const g = new THREE.BoxGeometry(topW, th, topD)
       g.translate(0, y + th / 2, 0)
       projectFacadeUVs(g, { roof: [0.5, 0.03] })
       pieces.push(g)
       y += th
+      // Horizontal concrete shoulder between tiers. It reads as a real slab
+      // edge and catches the key light, breaking the vertical glass streak.
+      if (ledges && i < tiers - 1) {
+        const ledge = new THREE.BoxGeometry(topW + 0.9, 0.42, topD + 0.9)
+        ledge.translate(0, y, 0)
+        projectFacadeUVs(ledge, { roof: [0.5, 0.03] })
+        pieces.push(ledge)
+      }
+    }
+    if (parapet) {
+      const rim = 0.5
+      const ph = 0.95
+      const py = y + ph / 2
+      const pieces4 = [
+        [topW + rim * 2, rim, topD + rim * 2, 0, py, topD / 2 + rim / 2],
+        [topW + rim * 2, rim, topD + rim * 2, 0, py, -topD / 2 - rim / 2],
+        [rim, ph, topD + rim * 2, topW / 2 + rim / 2, py, 0],
+        [rim, ph, topD + rim * 2, -topW / 2 - rim / 2, py, 0],
+      ]
+      for (const [pw, phh, pd, px, pyy, pz] of pieces4) {
+        const g = new THREE.BoxGeometry(pw, phh, pd)
+        g.translate(px, pyy, pz)
+        projectFacadeUVs(g, { roof: [0.5, 0.03] })
+        pieces.push(g)
+      }
     }
     const merged = mergeGeometries(pieces, false)
     pieces.forEach((p) => p.dispose())
@@ -178,6 +263,39 @@ export function tieredTowerGeometry(w, h, d, tiers = 3) {
     capCache(_tiered, 80)
   }
   return _tiered.get(key)
+}
+
+// Industrial warehouse body: a low, wide mass with a loading-dock canopy and
+// shallow roof plant. The pitched roof itself is a separate tiled mesh in
+// BuildingExtras, because it uses the shingle material rather than the facade
+// module. Body and canopy merge into one draw call.
+const _warehouses = new Map()
+export function warehouseGeometry(w, h, d) {
+  const key = `${w.toFixed(1)}|${h.toFixed(1)}|${d.toFixed(1)}`
+  if (!_warehouses.has(key)) {
+    const pieces = []
+    const body = new THREE.BoxGeometry(w, h, d)
+    body.translate(0, h / 2, 0)
+    projectFacadeUVs(body, { roof: [0.5, 0.03] })
+    pieces.push(body)
+    // Dock canopy along the long (front) face. It sits just above the roller
+    // doors (3.4 m), not at a fraction of the building height — on a 10 m
+    // warehouse h*0.56 would leave a slab floating halfway up the facade.
+    const canopy = new THREE.BoxGeometry(w * 0.72, 0.34, 2.0)
+    canopy.translate(0, Math.min(3.9, h * 0.34), d / 2 + 1.0)
+    projectFacadeUVs(canopy, { roof: [0.5, 0.03] })
+    pieces.push(canopy)
+    // Parapet-less roof edge trim so the gable sits on a crisp line.
+    const trim = new THREE.BoxGeometry(w + 0.3, 0.32, d + 0.3)
+    trim.translate(0, h + 0.16, 0)
+    projectFacadeUVs(trim, { roof: [0.5, 0.03] })
+    pieces.push(trim)
+    const merged = mergeGeometries(pieces, false)
+    pieces.forEach((p) => p.dispose())
+    _warehouses.set(key, merged)
+    capCache(_warehouses, 60)
+  }
+  return _warehouses.get(key)
 }
 
 // Tapered spire for civic/religious landmarks. Sides carry the facade module

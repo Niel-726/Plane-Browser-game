@@ -3,8 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { gameRef } from './gameRef.js'
-import { concreteTexture, streetTexture, snowGroundTexture, volcanicGroundTexture, panelTexture, oceanTexture, asphaltTexture, roadTexture, iceRoadTexture, magmaRoadTexture, sidewalkTexture, facadeMaps, normalFrom, roughnessFrom } from './textures.js'
-import { facadeBox, facadeCylinder, facadeSpire, tieredTowerGeometry, domeShellGeometry, projectFlatUVs, roadGeometry, instanceFacadeUV, ROAD_THICKNESS } from './cityGeometry.js'
+import { concreteTexture, streetTexture, snowGroundTexture, volcanicGroundTexture, panelTexture, oceanTexture, asphaltTexture, roadTexture, iceRoadTexture, magmaRoadTexture, sidewalkTexture, facadeMaps, normalFrom, roughnessFrom, bumpFrom, helipadTexture } from './textures.js'
+import { facadeBox, facadeCylinder, facadeSpire, tieredTowerGeometry, warehouseGeometry, domeShellGeometry, projectFlatUVs, roadGeometry, instanceFacadeUV, facadeBaseAO, ROAD_THICKNESS } from './cityGeometry.js'
 import { BuildingExtras, StreetFurniture, RooftopLife, CivicDome, Trees, Signage, domeLayout } from './CityDetail.jsx'
 import { useQualityTier } from './quality.js'
 import { mulberry32, regionConfig, rotateAroundCity, coreAvenuePeriod, coreStreetMetrics, distanceToAvenueCenter, avenueInfillFootprint, getCityAvenueLines, avenuePose } from './balance.js'
@@ -207,7 +207,9 @@ function SkyExtras({ missionId = 1 }) {
         id: i, x: Math.cos(a) * r, z: Math.sin(a) * r, h,
         w: 16 + rng() * 28, d: 14 + rng() * 22, roof: rng(),
         color: isAsh ? '#40302b' : isBlizzard ? '#8496a8' : '#596b7d',
-        rotation: -a,
+        // Rotate the local +Z face toward the island centre; -a alone leaves
+        // the window grid tangent to the ring, so the lit facade is never seen.
+        rotation: -a - Math.PI / 2,
       }
     })
   }, [isAsh, isBlizzard, missionId])
@@ -666,28 +668,75 @@ function Mountains({ missionId = 1 }) {
 }
 
 // Far city: instanced skyline and facade details to 600m; these buildings are not destructible.
+//
+// The skyline is built as a small number of instanced archetypes (glass box,
+// concrete box, drum, spire, crown) plus instanced rooftop kits. Every piece of
+// architecture below is therefore one draw call per archetype, not one per
+// building, which is what keeps the extra depth affordable in flight.
+function farHash(b, salt = 0) {
+  const v = Math.sin(b.x * 12.9898 + b.z * 78.233 + salt * 37.719) * 43758.5453
+  return v - Math.floor(v)
+}
+
 function FarCity({ missionId = 1, pixelArt = false }) {
-  const meshRef = useRef()
+  const glassRef = useRef()
+  const stoneRef = useRef()
   const cylRef = useRef()
-  const roofRef = useRef()
+  const spireRef = useRef()
+  const crownRef = useRef()
+  const plinthRef = useRef()
+  const parapetRef = useRef()
+  const gearRef = useRef()
+  const penthouseRef = useRef()
+  const helipadRef = useRef()
+  const mastRef = useRef()
+  const lightRef = useRef()
+  const setbackRef = useRef()
+  const upperRef = useRef()
+  const shoulderRef = useRef()
+  const topRef = useRef()
+  const corniceRef = useRef()
+  const roundRef = useRef()
+  const roundCapRef = useRef()
+  const spireExtRef = useRef()
+  const finialRef = useRef()
   const cfg = regionConfig(missionId)
   const maps = useMemo(() => facadeMaps(), [])
   // Far towers share the core's facade module; the shader rescales it per
   // instance so distant blocks keep real storeys instead of one giant streak.
-  const farMaterial = useMemo(() => instanceFacadeUV(new THREE.MeshPhysicalMaterial({
-    roughness: 0.88,
-    metalness: 0.05,
+  const farGlassMaterial = useMemo(() => facadeBaseAO(instanceFacadeUV(new THREE.MeshPhysicalMaterial({
+    roughness: 0.16,
+    metalness: 0.62,
     map: maps.map,
     normalMap: maps.normal,
     roughnessMap: maps.rough,
+    bumpMap: maps.bump,
+    bumpScale: 0.22,
     emissiveMap: maps.glow,
     emissive: new THREE.Color('#9fc3d4'),
-    emissiveIntensity: 0.42,
-    normalScale: new THREE.Vector2(0.7, 0.7),
-    clearcoat: 0.05,
-    clearcoatRoughness: 0.65,
-    envMapIntensity: 0.9,
-  })), [maps])
+    // Bright weather already lights every window; a strong emissive layer on
+    // top of the sky probe clipped the skyline to flat white. Keep it subtle
+    // in daylight and let the night beacons carry the night-time legibility.
+    emissiveIntensity: 0.24,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.05,
+  })), { height: 14, floor: 0.52 }), [maps])
+  const farConcreteMaterial = useMemo(() => facadeBaseAO(instanceFacadeUV(new THREE.MeshStandardMaterial({
+    roughness: 0.86,
+    metalness: 0.08,
+    map: maps.map,
+    normalMap: maps.normal,
+    roughnessMap: maps.rough,
+    bumpMap: maps.bump,
+    bumpScale: 0.32,
+    emissiveMap: maps.glow,
+    emissive: new THREE.Color('#8fb6c9'),
+    emissiveIntensity: 0.1,
+    normalScale: new THREE.Vector2(0.8, 0.8),
+    envMapIntensity: 0.72,
+  })), { height: 10, floor: 0.56 }), [maps])
   const far = useMemo(() => {
     const rng = mulberry32(cfg.seed + 999)
     const map = cfg.map
@@ -755,6 +804,7 @@ function FarCity({ missionId = 1, pixelArt = false }) {
           // Supertall towers get a narrower upper tier: a cheap instanced
           // second mass that breaks up the "one extruded box" silhouette.
           setback: supertall && rng() < 0.72,
+          supertall,
           roofType: rng(),
           color: pixelArt
             ? NEOTIX_WALLS[Math.floor(rng() * NEOTIX_WALLS.length)]
@@ -780,101 +830,156 @@ function FarCity({ missionId = 1, pixelArt = false }) {
     }
   }, [far])
 
-  // Districts: cluster noise creates gaps/parks so the ring isn't a uniform carpet
+  // Districts: cluster noise creates gaps/parks so the ring isn't a uniform carpet.
+  // Boxes are split by material response: tall/stepped towers read as glass,
+  // low blocks as painted concrete.
   const boxes = useMemo(() => far.filter((b) => b.kind === 0), [far])
+  const glassBoxes = useMemo(() => boxes.filter((b) => b.h > 58 || b.setback), [boxes])
+  const stoneBoxes = useMemo(() => boxes.filter((b) => !(b.h > 58 || b.setback)), [boxes])
   const cyls = useMemo(() => far.filter((b) => b.kind === 1), [far])
   const spires = useMemo(() => far.filter((b) => b.kind === 2), [far])
-  const crowns = useMemo(() => boxes.filter((b) => b.crown), [boxes])
+  // A crown and a setback both add a roof mass; emitting both interpenetrates
+  // them. The taller setback wins, and the beacon rides whichever roof remains.
+  const crowns = useMemo(() => boxes.filter((b) => b.crown && !b.setback), [boxes])
   const litTowers = useMemo(() => far.filter((b) => b.h > 72), [far])
-  const roofUnits = useMemo(() => far.filter((b, i) => b.kind === 0 && !b.crown && b.roofType > 0.42 && i % 3 === 0), [far])
+  const plinths = useMemo(() => far.filter((b) => b.kind !== 2), [far])
+  const parapets = useMemo(() => boxes.filter((b) => !b.crown && !b.setback), [boxes])
+  const gear = useMemo(() => boxes.filter((b) => !b.crown && farHash(b, 1) > 0.36).slice(0, 150), [boxes])
+  const penthouses = useMemo(() => boxes.filter((b) => !b.crown && b.h > 34 && farHash(b, 2) > 0.58).slice(0, 90), [boxes])
+  const helipads = useMemo(() => boxes.filter((b) => !b.crown && b.h > 58 && farHash(b, 3) > 0.82).slice(0, 36), [boxes])
+  const masts = useMemo(() => boxes.filter((b) => b.h > 78 && farHash(b, 4) > 0.64).slice(0, 48), [boxes])
   // A supertall's upper tier must continue its body's shape language: boxes get
   // stacked slabs, round towers get a narrower drum, spires extend their taper.
   // Mixing these (a box dropped on a cylinder) was the visible mismatch.
   const boxSetbacks = useMemo(() => far.filter((b) => b.setback && b.kind === 0), [far])
+  const boxSetbacksTall = useMemo(() => boxSetbacks.filter((b) => b.h > 88), [boxSetbacks])
+  const boxSetbacksShort = useMemo(() => boxSetbacks.filter((b) => b.h <= 88), [boxSetbacks])
   const roundSetbacks = useMemo(() => far.filter((b) => b.setback && b.kind === 1), [far])
   const spireExtensions = useMemo(() => far.filter((b) => b.setback && b.kind === 2), [far])
   const tierH = (b) => 12 + b.h * 0.16
-  const lightRef = useRef()
-  const crownRef = useRef()
-  const setbackRef = useRef()
-  const corniceRef = useRef()
-  const roundRef = useRef()
-  const roundCapRef = useRef()
-  const spireExtRef = useRef()
-  const finialRef = useRef()
 
   useLayoutEffect(() => {
     // Far towers are placed on the rotated street lattice but their instance
     // boxes are axis-aligned by default. Turn them with the grid so their
     // footprints (and the setback clearance) line up with the avenues.
     const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), cfg.map.rotationY)
-    const fill = (mesh, list, cone = false, roof = false) => {
+    const fill = (mesh, list, roof = false) => {
       if (!mesh) return
       const m = new THREE.Matrix4(), col = new THREE.Color()
       list.forEach((b, i) => {
         const h = roof ? b.roofH : b.h
         const y = roof ? b.h + h * 0.5 : h * 0.5
         m.compose(new THREE.Vector3(b.x, y, b.z), rotation, new THREE.Vector3(roof ? b.w * 0.7 : b.w, h, roof ? b.d * 0.7 : b.d))
-        mesh.setMatrixAt(i, m); mesh.setColorAt(i, col.set(b.color))
+        mesh.setMatrixAt(i, m)
+        mesh.setColorAt(i, col.set(b.color))
       })
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
-    fill(meshRef.current, boxes)
+    fill(glassRef.current, glassBoxes)
+    fill(stoneRef.current, stoneBoxes)
     fill(cylRef.current, cyls)
-    fill(spireRef.current, spires, true)
-    fill(crownRef.current, crowns, false, true)
-    const rm = roofRef.current
-    if (rm) {
-      const matrix = new THREE.Matrix4()
-      roofUnits.forEach((b, i) => {
-        matrix.compose(
-          new THREE.Vector3(b.x, b.h + 1.8, b.z),
-          rotation,
-          new THREE.Vector3(b.w * 0.28, 3.6, b.d * 0.24),
-        )
-        rm.setMatrixAt(i, matrix)
-      })
-      rm.instanceMatrix.needsUpdate = true
-    }
-    const fillTier = (mesh, list, place, tint) => {
+    fill(spireRef.current, spires)
+    fill(crownRef.current, crowns, true)
+
+    const fillAt = (mesh, list, place, tint) => {
       if (!mesh) return
       const m = new THREE.Matrix4(), col = new THREE.Color()
       list.forEach((b, i) => {
         const { p, s } = place(b)
         m.compose(p, rotation, s)
         mesh.setMatrixAt(i, m)
-        if (tint) mesh.setColorAt(i, col.set(tint(b)))
+        if (tint && mesh.instanceColor) mesh.setColorAt(i, col.set(tint(b)))
       })
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
     const v3 = (x, y, z) => new THREE.Vector3(x, y, z)
+    // A setback tower's *roof* is the top of its upper tier, not the base
+    // height used by the collision contract. Rooftop props must ride that roof
+    // or they end up buried inside the extra mass.
+    const roofY = (b) => b.h + (b.setback ? tierH(b) : 0)
+    const roofK = (b) => (b.setback ? 0.58 : 1)
 
-    // Rectangular towers: a crisp stacked slab with a shoulder cornice.
-    fillTier(setbackRef.current, boxSetbacks, (b) => ({
+    // Ground plinth/collar: every far tower gets a wider base so it reads as
+    // founded in the block instead of dropped onto the pavement.
+    fillAt(plinthRef.current, plinths, (b) => ({
+      p: v3(b.x, 0.7, b.z), s: v3(b.w + 1.8, 1.4, b.d + 1.8),
+    }))
+
+    // Raised parapet / roof band on flat-top boxes.
+    fillAt(parapetRef.current, parapets, (b) => ({
+      p: v3(b.x, b.h + 0.35, b.z), s: v3(b.w + 0.45, 0.7, b.d + 0.45),
+    }))
+
+    // Rooftop kit: HVAC blocks, mechanical penthouses, helipads, comms masts.
+    // Offsets and sizes follow the upper tier's narrower footprint on setback
+    // towers so nothing overhangs or sinks into the mass below.
+    fillAt(gearRef.current, gear, (b) => {
+      const k = roofK(b)
+      return {
+        p: v3(b.x + (farHash(b, 5) - 0.5) * b.w * k * 0.34, roofY(b) + 0.8, b.z + (farHash(b, 6) - 0.5) * b.d * k * 0.34),
+        s: v3(b.w * k * 0.2, 1.6, b.d * k * 0.2),
+      }
+    })
+    fillAt(penthouseRef.current, penthouses, (b) => {
+      const k = roofK(b)
+      return {
+        p: v3(b.x - b.w * k * 0.1, roofY(b) + 1.5, b.z + b.d * k * 0.08),
+        s: v3(b.w * k * 0.38, 3.0, b.d * k * 0.3),
+      }
+    })
+    fillAt(helipadRef.current, helipads, (b) => {
+      const k = roofK(b)
+      return {
+        p: v3(b.x + b.w * k * 0.16, roofY(b) + 0.08, b.z - b.d * k * 0.12),
+        s: v3(b.w * k * 0.55, 1, b.d * k * 0.55),
+      }
+    })
+    fillAt(mastRef.current, masts, (b) => {
+      const k = roofK(b)
+      return {
+        p: v3(b.x + b.w * k * 0.18, roofY(b) + 5.4, b.z - b.d * k * 0.12),
+        s: v3(1, 9 + farHash(b, 7) * 5, 1),
+      }
+    })
+
+    // Rectangular towers: a crisp stacked slab with shoulder cornices.
+    fillAt(corniceRef.current, boxSetbacks, (b) => ({
+      p: v3(b.x, b.h + 0.35, b.z), s: v3(b.w * 0.72, 0.7, b.d * 0.72),
+    }))
+    fillAt(setbackRef.current, boxSetbacksShort, (b) => ({
       p: v3(b.x, b.h + tierH(b) * 0.5, b.z), s: v3(b.w * 0.62, tierH(b), b.d * 0.62),
     }), (b) => b.color)
-    fillTier(corniceRef.current, boxSetbacks, (b) => ({
-      p: v3(b.x, b.h + 0.4, b.z), s: v3(b.w * 0.72, 0.8, b.d * 0.72),
+    // The tall variant runs the FULL extra height (matching the published
+    // collision roof); the shoulder below is a projecting belt course, not a
+    // false roof. Without this the top cap floated above a shortened tower.
+    fillAt(upperRef.current, boxSetbacksTall, (b) => ({
+      p: v3(b.x, b.h + tierH(b) * 0.5, b.z), s: v3(b.w * 0.55, tierH(b), b.d * 0.55),
+    }), (b) => b.color)
+    fillAt(shoulderRef.current, boxSetbacksTall, (b) => ({
+      p: v3(b.x, b.h + tierH(b) * 0.58, b.z), s: v3(b.w * 0.7, 0.5, b.d * 0.7),
+    }))
+    fillAt(topRef.current, boxSetbacks, (b) => ({
+      p: v3(b.x, b.h + tierH(b) + 0.35, b.z), s: v3(b.w * 0.52, 0.7, b.d * 0.52),
     }))
 
     // Round towers: a narrower drum in the same profile, capped by a shallow
     // disc so the silhouette terminates smoothly instead of squaring off.
-    fillTier(roundRef.current, roundSetbacks, (b) => ({
+    fillAt(roundRef.current, roundSetbacks, (b) => ({
       p: v3(b.x, b.h + tierH(b) * 0.5, b.z), s: v3(b.w * 0.6, tierH(b), b.d * 0.6),
     }), (b) => b.color)
-    fillTier(roundCapRef.current, roundSetbacks, (b) => ({
+    fillAt(roundCapRef.current, roundSetbacks, (b) => ({
       p: v3(b.x, b.h + tierH(b) + 0.5, b.z), s: v3(b.w * 0.66, 1, b.d * 0.66),
     }))
 
     // Spires: continue the same tapered profile, then a small finial.
-    fillTier(spireExtRef.current, spireExtensions, (b) => ({
+    fillAt(spireExtRef.current, spireExtensions, (b) => ({
       // Same x/z scale as the body so the taper's base radius meets the top of
       // the lower spire exactly — no notch where the two meshes join.
       p: v3(b.x, b.h + tierH(b) * 0.5, b.z), s: v3(b.w, tierH(b), b.d),
     }), (b) => b.color)
-    fillTier(finialRef.current, spireExtensions, (b) => ({
+    fillAt(finialRef.current, spireExtensions, (b) => ({
       p: v3(b.x, b.h + tierH(b) + 0.8, b.z), s: v3(1, 1, 1),
     }))
 
@@ -882,45 +987,68 @@ function FarCity({ missionId = 1, pixelArt = false }) {
     if (lm) {
       const m = new THREE.Matrix4()
       litTowers.forEach((b, i) => {
-        const top = b.h + (b.setback ? tierH(b) : 0)
+        const top = b.h + (b.crown ? b.roofH : b.setback ? tierH(b) : 0) + (b.h > 78 && farHash(b, 4) > 0.64 ? 10 : 0)
         m.compose(new THREE.Vector3(b.x, top + 1.5, b.z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1))
         lm.setMatrixAt(i, m)
       })
       lm.instanceMatrix.needsUpdate = true
     }
-  }, [boxes, boxSetbacks, crowns, cyls, far, litTowers, roofUnits, roundSetbacks, spireExtensions, spires])
+  }, [boxSetbacks, boxSetbacksShort, boxSetbacksTall, boxes, crowns, cyls, far, gear, glassBoxes, helipads, litTowers, masts, parapets, penthouses, plinths, roundSetbacks, spireExtensions, spires, stoneBoxes])
 
   useFrame((state) => {
     if (lightRef.current) lightRef.current.material.emissiveIntensity = 0.7 + Math.sin(state.clock.elapsedTime * 2.5) * 0.3
   })
 
-  const spireRef = useRef()
   // One material family per body shape. Upper tiers reuse the body's material
   // so the step reads as architecture, not a different building glued on.
-  const panelMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    roughness: 0.72,
-    metalness: 0.08,
+  const panelMat = useMemo(() => facadeBaseAO(new THREE.MeshPhysicalMaterial({
+    roughness: 0.3,
+    metalness: 0.42,
     map: panelTexture(),
     normalMap: normalFrom(panelTexture(), 2),
     normalScale: new THREE.Vector2(0.7, 0.7),
-    roughnessMap: roughnessFrom(panelTexture(), { contrast: 1.4, floor: 0.4 }),
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.35,
-    envMapIntensity: 0.95,
-  }), [])
-  const capMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    roughness: 0.82,
-    metalness: 0.05,
+    roughnessMap: roughnessFrom(panelTexture(), { contrast: 1.4, floor: 0.2 }),
+    bumpMap: bumpFrom(panelTexture(), 0.5),
+    bumpScale: 0.2,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.15,
+  }), { height: 14, floor: 0.5 }), [])
+  const capMat = useMemo(() => facadeBaseAO(new THREE.MeshStandardMaterial({
+    roughness: 0.86,
+    metalness: 0.06,
     map: concreteTexture(),
     normalMap: normalFrom(concreteTexture(), 2),
     normalScale: new THREE.Vector2(0.6, 0.6),
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.6,
+    roughnessMap: roughnessFrom(concreteTexture(), { contrast: 1.3, floor: 0.6 }),
+    bumpMap: bumpFrom(concreteTexture(), 0.6),
+    bumpScale: 0.28,
+    envMapIntensity: 0.78,
+  }), { height: 8, floor: 0.66 }), [])
+  const gearMat = useMemo(() => new THREE.MeshStandardMaterial({
+    roughness: 0.6,
+    metalness: 0.32,
+    color: '#87919a',
+    map: panelTexture(),
+    bumpMap: bumpFrom(panelTexture(), 0.4),
+    bumpScale: 0.16,
     envMapIntensity: 0.9,
   }), [])
+  const helipadMat = useMemo(() => new THREE.MeshStandardMaterial({
+    map: helipadTexture(),
+    roughness: 0.72,
+    metalness: 0.12,
+    envMapIntensity: 0.8,
+  }), [])
+  // The directional shadow camera only covers the core (±350 m), so far
+  // skyline casters would be clipped at best and still cost a shadow draw each.
+  // They receive the core's shadows but never cast — pure GPU savings in flight.
   return (
     <group>
-      <instancedMesh ref={meshRef} args={[undefined, undefined, boxes.length]} material={farMaterial} receiveShadow>
+      <instancedMesh ref={glassRef} args={[undefined, undefined, glassBoxes.length]} material={farGlassMaterial} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={stoneRef} args={[undefined, undefined, stoneBoxes.length]} material={farConcreteMaterial} receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
       </instancedMesh>
       <instancedMesh ref={cylRef} args={[undefined, undefined, cyls.length]} material={panelMat} receiveShadow>
@@ -929,25 +1057,39 @@ function FarCity({ missionId = 1, pixelArt = false }) {
       <instancedMesh ref={spireRef} args={[undefined, undefined, spires.length]} material={panelMat} receiveShadow>
         <cylinderGeometry args={[0.22, 0.55, 1, 4]} />
       </instancedMesh>
-      <instancedMesh ref={crownRef} args={[undefined, undefined, crowns.length]} receiveShadow>
+      <instancedMesh ref={crownRef} args={[undefined, undefined, crowns.length]} material={capMat} receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
-        <meshPhysicalMaterial
-          roughness={0.9}
-          metalness={0.04}
-          map={concreteTexture()}
-          normalMap={normalFrom(concreteTexture(), 2.4)}
-          normalScale={[0.85, 0.85]}
-          roughnessMap={roughnessFrom(concreteTexture(), { contrast: 1.7, floor: 0.62 })}
-          clearcoat={0.06}
-          clearcoatRoughness={0.65}
-          envMapIntensity={0.9}
-        />
       </instancedMesh>
-      <instancedMesh ref={roofRef} args={[undefined, undefined, roofUnits.length]} castShadow receiveShadow>
+      <instancedMesh ref={plinthRef} args={[undefined, undefined, plinths.length]} material={capMat} receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.76} metalness={0.22} color="#75818a" />
       </instancedMesh>
-      <instancedMesh ref={setbackRef} args={[undefined, undefined, boxSetbacks.length]} material={farMaterial} receiveShadow>
+      <instancedMesh ref={parapetRef} args={[undefined, undefined, parapets.length]} material={capMat} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={gearRef} args={[undefined, undefined, gear.length]} material={gearMat} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={penthouseRef} args={[undefined, undefined, penthouses.length]} material={gearMat} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={helipadRef} args={[undefined, undefined, helipads.length]} material={helipadMat} receiveShadow>
+        {/* A flat cylinder, not a circle: the disc must lie in the XZ plane,
+            and the top cap is the only face that carries the "H" marking. */}
+        <cylinderGeometry args={[0.5, 0.5, 0.12, 24]} />
+      </instancedMesh>
+      <instancedMesh ref={mastRef} args={[undefined, undefined, masts.length]} material={gearMat}>
+        <cylinderGeometry args={[0.1, 0.16, 1, 6]} />
+      </instancedMesh>
+      <instancedMesh ref={setbackRef} args={[undefined, undefined, boxSetbacksShort.length]} material={farGlassMaterial} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={upperRef} args={[undefined, undefined, boxSetbacksTall.length]} material={farGlassMaterial} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={shoulderRef} args={[undefined, undefined, boxSetbacksTall.length]} material={capMat} receiveShadow>
+        <boxGeometry args={[1, 1, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={topRef} args={[undefined, undefined, boxSetbacks.length]} material={capMat} receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
       </instancedMesh>
       <instancedMesh ref={corniceRef} args={[undefined, undefined, boxSetbacks.length]} material={capMat} receiveShadow>
@@ -982,34 +1124,82 @@ const NORMAL_SCALE = [0.85, 0.85]
 // Building mass. All shapes are mapped with the shared facade module at a fixed
 // texel density, so a 90 m tower and a 9 m house both get real storey-high
 // windows instead of one stretched texture.
+//
+// Material response is archetype-driven: stepped office towers are glass
+// (smooth, reflective, strong environment response), brutalist blocks and
+// warehouses are matte concrete, and every facade gets a subtle world-space
+// ground AO/weathering gradient from facadeBaseAO().
 function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQuality = false }) {
   const b = building
   // Low tier keeps the facade module (same shared texture set the far skyline
   // uses) but drops clearcoat: it is the most expensive part of the physical
   // material and invisible at that DPR anyway.
-  const Surface = lowQuality ? 'meshStandardMaterial' : 'meshPhysicalMaterial'
-  const surface = {
-    map: maps.map,
-    normalMap: maps.normal,
-    roughnessMap: maps.rough,
-    emissiveMap: maps.glow,
-    color: b.color,
-    emissive: b.lit ? windowGlow : '#8fb6c9',
-    emissiveIntensity: b.lit ? 0.32 : 0.1,
-    roughness: 0.7,
-    metalness: 0.06,
-    normalScale: NORMAL_SCALE,
-    envMapIntensity: 0.9,
-    ...(lowQuality ? {} : { clearcoat: 0.08, clearcoatRoughness: 0.6 }),
+  const Material = lowQuality ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial
+  const makeMaterial = (color, overrides = {}) => {
+    const material = new Material({
+      map: maps.map,
+      normalMap: maps.normal,
+      roughnessMap: maps.rough,
+      bumpMap: maps.bump,
+      bumpScale: 0.3,
+      emissiveMap: maps.glow,
+      color,
+      emissive: b.lit ? windowGlow : '#8fb6c9',
+      emissiveIntensity: b.lit ? 0.32 : 0.055,
+      roughness: 0.7,
+      metalness: 0.06,
+      normalScale: new THREE.Vector2(...NORMAL_SCALE),
+      envMapIntensity: 0.9,
+      ...(lowQuality ? {} : { clearcoat: 0.08, clearcoatRoughness: 0.6 }),
+      ...overrides,
+    })
+    return facadeBaseAO(material, { height: 12, floor: 0.56 })
   }
-  const trimSurface = { ...surface, color: b.trim, emissiveIntensity: (b.lit ? 0.32 : 0.1) * 0.7 }
+
+  const glass = b.shape === 7 || b.shape === 8
+  const concrete = b.shape === 1 || b.shape === 2 || b.shape === 12
+  const surfaceMaterial = useMemo(() => makeMaterial(b.color, glass
+    ? {
+        roughness: 0.15,
+        metalness: 0.7,
+        envMapIntensity: 1.4,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        bumpScale: 0.18,
+        ...(lowQuality ? {} : { clearcoat: 0.5, clearcoatRoughness: 0.12 }),
+      }
+    : concrete
+      ? {
+          roughness: 0.85,
+          metalness: 0.1,
+          envMapIntensity: 0.78,
+          bumpScale: 0.42,
+          ...(lowQuality ? {} : { clearcoat: 0.02, clearcoatRoughness: 0.8 }),
+        }
+      : {}), [b.color, b.lit, b.shape, lowQuality, maps, windowGlow])
+  const trimMaterial = useMemo(() => makeMaterial(b.trim, concrete
+    ? {
+        roughness: 0.88,
+        metalness: 0.08,
+        envMapIntensity: 0.75,
+        ...(lowQuality ? {} : { clearcoat: 0.02, clearcoatRoughness: 0.8 }),
+      }
+    : {
+        roughness: 0.52,
+        metalness: 0.24,
+        envMapIntensity: 0.95,
+        ...(lowQuality ? {} : { clearcoat: 0.12, clearcoatRoughness: 0.5 }),
+      }),
+  [b.trim, b.lit, b.shape, lowQuality, maps, windowGlow])
+
+  useEffect(() => () => surfaceMaterial.dispose(), [surfaceMaterial])
+  useEffect(() => () => trimMaterial.dispose(), [trimMaterial])
 
   if (b.shape === 7) {
-    // Tiered mass: the geometry is built from the ground up, so no y offset.
+    // Tiered glass mass: plinth, stepped volumes, shoulder ledges and a raised
+    // parapet are merged into one geometry, so the whole landmark is one draw
+    // call. Collision keeps using b.blockH (h + 4.3 for this shape).
     return (
-      <mesh ref={mainRef} castShadow receiveShadow geometry={tieredTowerGeometry(b.w, b.h, b.w)}>
-        <Surface {...surface} />
-      </mesh>
+      <mesh ref={mainRef} castShadow receiveShadow geometry={tieredTowerGeometry(b.w, b.h, b.w, 3)} material={surfaceMaterial} />
     )
   }
 
@@ -1018,11 +1208,9 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
     const spireH = b.h - drumH
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, drumH / 2, 0]} geometry={facadeCylinder(b.w / 2, drumH, 12)}>
-          <Surface {...surface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, drumH / 2, 0]} geometry={facadeCylinder(b.w / 2, drumH, 12)} material={surfaceMaterial} />
         <mesh castShadow position={[0, drumH + spireH / 2, 0]} geometry={facadeSpire(b.w * 0.46, spireH, 12)}>
-          <meshPhysicalMaterial color={b.trim} roughness={0.46} metalness={0.4} envMapIntensity={1.2} clearcoat={0.24} clearcoatRoughness={0.34} />
+          <meshPhysicalMaterial color={b.trim} roughness={0.34} metalness={0.55} envMapIntensity={1.35} clearcoat={0.32} clearcoatRoughness={0.2} />
         </mesh>
       </group>
     )
@@ -1030,9 +1218,15 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
 
   if (b.shape === 3) {
     return (
-      <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeCylinder(b.w / 2, b.h, 16)}>
-        <Surface {...surface} />
-      </mesh>
+      <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeCylinder(b.w / 2, b.h, 16)} material={surfaceMaterial} />
+    )
+  }
+
+  if (b.shape === 12) {
+    // Industrial warehouse: low wide body + loading canopy, with the pitched
+    // shingle roof added by BuildingExtras.
+    return (
+      <mesh ref={mainRef} castShadow receiveShadow geometry={warehouseGeometry(b.w, b.h, b.w)} material={surfaceMaterial} />
     )
   }
 
@@ -1041,9 +1235,7 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
     const bands = Math.max(3, Math.min(7, Math.round(b.h / 8)))
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeCylinder(b.w / 2, b.h, 14)}>
-          <Surface {...surface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeCylinder(b.w / 2, b.h, 14)} material={surfaceMaterial} />
         {Array.from({ length: bands }, (_, i) => (
           <mesh key={i} position={[0, (b.h * (i + 1)) / (bands + 1), 0]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[b.w * 0.51, 0.34, 4, 14]} />
@@ -1062,9 +1254,7 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
     const bands = Math.max(2, Math.min(6, Math.round(b.h / 10)))
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)}>
-          <Surface {...surface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)} material={surfaceMaterial} />
         {Array.from({ length: bands }, (_, i) => (
           <mesh key={i} position={[0, (b.h * (i + 1)) / (bands + 1), 0]}>
             <boxGeometry args={[b.w * 1.03, 0.7, b.w * 1.03]} />
@@ -1082,9 +1272,7 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
   if (b.shape === 11) {
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)}>
-          <Surface {...surface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)} material={surfaceMaterial} />
         <mesh castShadow position={[0, b.h + 0.3, 0]}>
           <boxGeometry args={[b.w * 1.05, 0.6, b.w * 1.05]} />
           <meshStandardMaterial color={b.trim} roughness={0.7} />
@@ -1101,9 +1289,7 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
     const { radius, drumHeight, domeHeight } = domeLayout(b)
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, drumHeight / 2, 0]} geometry={facadeCylinder(radius, drumHeight, 26)}>
-          <Surface {...surface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, drumHeight / 2, 0]} geometry={facadeCylinder(radius, drumHeight, 26)} material={surfaceMaterial} />
         <mesh castShadow position={[0, drumHeight, 0]} scale={[1, domeHeight / radius, 1]} geometry={domeShellGeometry(radius)}>
           <meshPhysicalMaterial color={b.trim} metalness={0.72} roughness={0.3} envMapIntensity={1.3} clearcoat={0.35} clearcoatRoughness={0.25} />
         </mesh>
@@ -1114,15 +1300,9 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
   if (b.shape === 1) {
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h * 0.31, 0]} geometry={facadeBox(b.w, b.h * 0.62, b.w)}>
-          <Surface {...surface} />
-        </mesh>
-        <mesh castShadow receiveShadow position={[0, b.h * 0.62 + b.h * 0.19, 0]} geometry={facadeBox(b.w * 0.7, b.h * 0.38, b.w * 0.7)}>
-          <Surface {...trimSurface} />
-        </mesh>
-        <mesh castShadow position={[0, b.h * 0.94, 0]} geometry={facadeBox(b.w * 0.45, b.h * 0.12, b.w * 0.45)}>
-          <Surface {...trimSurface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h * 0.31, 0]} geometry={facadeBox(b.w, b.h * 0.62, b.w)} material={surfaceMaterial} />
+        <mesh castShadow receiveShadow position={[0, b.h * 0.62 + b.h * 0.19, 0]} geometry={facadeBox(b.w * 0.7, b.h * 0.38, b.w * 0.7)} material={trimMaterial} />
+        <mesh castShadow position={[0, b.h * 0.94, 0]} geometry={facadeBox(b.w * 0.45, b.h * 0.12, b.w * 0.45)} material={trimMaterial} />
       </group>
     )
   }
@@ -1130,20 +1310,14 @@ function BuildingMass({ building, maps, mainRef, windowGlow = '#ffd9a0', lowQual
   if (b.shape === 2) {
     return (
       <group>
-        <mesh ref={mainRef} castShadow receiveShadow position={[-b.w * 0.2, b.h / 2, 0]} geometry={facadeBox(b.w * 0.7, b.h, b.w)}>
-          <Surface {...surface} />
-        </mesh>
-        <mesh castShadow receiveShadow position={[b.w * 0.32, b.h * 0.34, b.w * 0.14]} geometry={facadeBox(b.w * 0.55, b.h * 0.68, b.w * 0.6)}>
-          <Surface {...trimSurface} />
-        </mesh>
+        <mesh ref={mainRef} castShadow receiveShadow position={[-b.w * 0.2, b.h / 2, 0]} geometry={facadeBox(b.w * 0.7, b.h, b.w)} material={surfaceMaterial} />
+        <mesh castShadow receiveShadow position={[b.w * 0.32, b.h * 0.34, b.w * 0.14]} geometry={facadeBox(b.w * 0.55, b.h * 0.68, b.w * 0.6)} material={trimMaterial} />
       </group>
     )
   }
 
   return (
-    <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)}>
-      <Surface {...surface} />
-    </mesh>
+    <mesh ref={mainRef} castShadow receiveShadow position={[0, b.h / 2, 0]} geometry={facadeBox(b.w, b.h, b.w)} material={surfaceMaterial} />
   )
 }
 
@@ -1176,6 +1350,11 @@ function City({ missionId = 1 }) {
     const industrial = cfg.layout === 'industrial-yard' || cfg.layout === 'refinery'
     const residential = !['industrial-yard', 'refinery', 'dense-financial', 'megacity', 'tower-district'].includes(cfg.layout)
     const citadel = cfg.layout === 'ice-fortress' || cfg.layout === 'dragon-citadel'
+    // The destructible core used to top out at roughly half the height of the
+    // instanced skyline behind it, so it read as a miniature model. Lift the
+    // core masses toward the surrounding towers without changing footprints
+    // (and therefore streets, collisions or avenue clearance).
+    const coreHeightScale = 1.28
 
     // Street widths are derived from the block size so sidewalks never eat the
     // building footprints: lots, kerbs and avenues share one lattice.
@@ -1208,7 +1387,7 @@ function City({ missionId = 1 }) {
           }
           continue
         }
-        const h = (cfg.hMin + rng() * cfg.hVar) * layoutHeight(cfg.layout, Math.hypot(gx, gz))
+        const h = (cfg.hMin + rng() * cfg.hVar) * layoutHeight(cfg.layout, Math.hypot(gx, gz)) * coreHeightScale
         const w = Math.min(maxFootprint, (industrial ? 11 : 9) + rng() * (industrial ? 8 : 7))
         const color = pixelArt
           ? NEOTIX_WALLS[Math.floor(rng() * NEOTIX_WALLS.length)]
@@ -1221,12 +1400,18 @@ function City({ missionId = 1 }) {
         const shapeRoll = rng()
         let shape
         if (pixelArt) {
-          // Neotix vocabulary: banded drums, striped slabs and low blocks,
-          // with the original shapes retained as supporting cast.
-          shape = shapeRoll < 0.3 ? 9 : shapeRoll < 0.55 ? 10 : shapeRoll < 0.72 ? 11
-            : shapeRoll < 0.82 ? 3 : shapeRoll < 0.9 ? 1 : shapeRoll < 0.96 ? 6 : 0
+          // Neotix vocabulary: banded drums, striped slabs and low blocks, plus
+          // the stepped glass tower, the spired drum and — in the yards — the
+          // pitched-roof warehouse. The stylised shapes stay the majority.
+          shape = industrial
+            ? shapeRoll < 0.22 ? 12 : shapeRoll < 0.38 ? 9 : shapeRoll < 0.52 ? 10
+              : shapeRoll < 0.64 ? 11 : shapeRoll < 0.76 ? 3 : shapeRoll < 0.88 ? 1
+                : shapeRoll < 0.95 ? 6 : 0
+            : shapeRoll < 0.2 ? 9 : shapeRoll < 0.36 ? 10 : shapeRoll < 0.5 ? 11
+              : shapeRoll < 0.62 ? 3 : shapeRoll < 0.74 ? 7 : shapeRoll < 0.82 ? 8
+                : shapeRoll < 0.9 ? 1 : shapeRoll < 0.96 ? 6 : 0
         } else if (industrial) {
-          shape = shapeRoll < 0.3 ? 0 : shapeRoll < 0.55 ? 1 : shapeRoll < 0.72 ? 2 : shapeRoll < 0.9 ? 3 : 4
+          shape = shapeRoll < 0.18 ? 12 : shapeRoll < 0.36 ? 0 : shapeRoll < 0.56 ? 1 : shapeRoll < 0.72 ? 2 : shapeRoll < 0.88 ? 3 : 4
         } else if (citadel) {
           shape = shapeRoll < 0.16 ? 5 : shapeRoll < 0.32 ? 8 : shapeRoll < 0.48 ? 1 : shapeRoll < 0.63 ? 0 : shapeRoll < 0.76 ? 3 : shapeRoll < 0.9 ? 2 : 4
         } else if (residential) {
@@ -1248,6 +1433,11 @@ function City({ missionId = 1 }) {
           // Low-rise houses keep a human scale next to the towers.
           height = 8 + rng() * 5
           width = Math.min(width, 11)
+        } else if (shape === 12) {
+          // Industrial warehouses: wide, low and gabled, so the yard reads as
+          // logistics rather than another office block.
+          height = 10 + rng() * 6
+          width = Math.min(maxFootprint, 15 + rng() * 6)
         } else if (shape === 5) {
           // Domed civic halls need a footprint wide enough for the drum, but
           // must stay inside the lot so the colonnade clears the kerb.
@@ -1265,11 +1455,14 @@ function City({ missionId = 1 }) {
         // Visible roofs (gables, pyramids, domes, water tanks, billboards)
         // sit above the box height. Publish the real solid top so the plane
         // cannot clip through them.
+        // Tiered/spired/banded shapes already got their extra height above;
+        // multiplying by 1.25 again here used to publish an invisible column
+        // of solid air over their roofs.
         const roofTop = shape === 6 ? height * 1.6
+          : shape === 12 ? height + height * 0.34 + 1.8
           : shape === 4 ? height * 1.3 + 3.5
             : shape === 5 ? height + width * 0.45
-              : shape === 7 || shape === 8 || shape === 9 || shape === 10 ? height * 1.25 + 4
-                : height + 4.3
+              : height + 4.3
         list.push({
           id: `${gx}-${gz}`, x, z, h: height, w: width, d: width, blockH: roofTop,
           color, trim, shape,
@@ -1340,7 +1533,14 @@ function City({ missionId = 1 }) {
 
   useEffect(() => {
     gameRef.buildings = buildings
-    return () => { if (gameRef.buildings === buildings) gameRef.buildings = [] }
+    // Same broadphase the far skyline uses, so dragon steering and the safety
+    // clamp can see the destructible core's real roof heights too.
+    const coreGrid = buildFarCityGrid(buildings)
+    gameRef.coreCityGrid = coreGrid
+    return () => {
+      if (gameRef.buildings === buildings) gameRef.buildings = []
+      if (gameRef.coreCityGrid === coreGrid) gameRef.coreCityGrid = null
+    }
   }, [buildings])
 
   // The control tower and civic dome occupy cells the core generator skips,

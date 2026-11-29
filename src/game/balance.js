@@ -62,9 +62,10 @@ const MISSION_MAP_PLACEMENT = [
   { angle: 5.105, dist: 175, spin: 0.44, step: 26, bias: 3.9, coreStep: 24, coreExtent: 5, landmark: [3, 3], approachOffset: -0.25 },
 ]
 
-// Distance from the city core at which the player enters the map, and the
-// matching heading, so every mission opens with the city straight ahead.
-export const MAP_APPROACH_DISTANCE = 320
+// How far beyond the coastline the player starts. The old entry sat inside the
+// island (and only ~320 m from the core), so sorties opened already "in" the
+// map. Start over open water instead and fly in toward the city.
+export const MAP_APPROACH_DISTANCE = 140
 
 // Half-width of the island ground plane (metres).
 export const MAP_ISLAND_RADIUS = 690
@@ -78,7 +79,9 @@ export function mapConfig(missionId) {
   const sin = Math.sin(p.spin)
   const cityX = Math.sin(p.angle) * p.dist
   const cityZ = Math.cos(p.angle) * p.dist
-  const approach = p.dist + MAP_APPROACH_DISTANCE
+  // Always outside the island ground/coastline, regardless of where the core
+  // sits; the bearing still puts the city straight ahead on entry.
+  const approach = MAP_ISLAND_RADIUS + MAP_APPROACH_DISTANCE
   // Entry bearing can differ from the city's bearing; yaw is derived from the
   // actual spawn→city vector so the plane still starts pointed at the target.
   const entryAngle = p.angle + (p.approachOffset || 0)
@@ -104,11 +107,11 @@ export function mapConfig(missionId) {
     coreStep: p.coreStep || 20,
     coreExtent: p.coreExtent || 4,
     landmark: p.landmark || [2, -2],
-    // Player entry point: offset bearing, still aimed at the city. The outer
-    // skyline has supertall towers (blockH can exceed 270), so enter above it —
-    // otherwise the plane and the chase camera spawn inside a tower and the
-    // view renders solid black until the player climbs manually.
-    spawn: { x: spawnX, y: 310, z: spawnZ, yaw },
+    // Player entry point: out over open water, at a proper mid-air altitude
+    // (above the sea and street furniture, below the supertall skyline). No
+    // tower exists at this radius, so the chase camera can never start inside
+    // geometry, and the city is already framed straight ahead on approach.
+    spawn: { x: spawnX, y: 175, z: spawnZ, yaw },
   }
 }
 

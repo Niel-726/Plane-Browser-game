@@ -6,7 +6,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { upgradeModelMaterials, useQualityTier } from './quality.js'
-import { raidApproachPoint, avoidFarCity } from './dragonRouting.js'
+import { raidApproachPoint, avoidCityBuildings, keepDragonClear } from './dragonRouting.js'
 import ModelAssetBoundary from './ModelAssetBoundary.jsx'
 import { createFlightRig } from './dragonFlightRig.js'
 import { resolveStagger } from './dragonBehaviour.js'
@@ -239,7 +239,9 @@ function pickWaypoint() {
   // (which sits on a different side of the island for every mission).
   const c = gameRef.cityCenter
   const cx = c ? c.x : 0, cz = c ? c.z : 0
-  return new THREE.Vector3(cx + (Math.random() - 0.5) * 900, 90 + Math.random() * 90, cz + (Math.random() - 0.5) * 900)
+  // Cruise above the (now taller) core roofs; building steering still applies
+  // to the rare supertall, but dragons should not be aimed at street level.
+  return new THREE.Vector3(cx + (Math.random() - 0.5) * 900, 165 + Math.random() * 75, cz + (Math.random() - 0.5) * 900)
 }
 
 function pickRaidExitWaypoint(data, building) {
@@ -418,9 +420,9 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     _dir.copy(_target).sub(data.pos)
     if (_dir.lengthSq() > 0.01) {
       _dir.normalize()
-      // Deflect around the non-destructible skyline before other steering so
-      // dragons approach the core over rooftops instead of through towers.
-      const avoid = avoidFarCity(data.pos, _dir, data, gameRef.farCityGrid, clampedDt)
+      // Deflect around BOTH skylines before other steering so dragons approach
+      // the core over rooftops instead of through core or outer towers.
+      const avoid = avoidCityBuildings(data.pos, _dir, data, gameRef.coreCityGrid, gameRef.farCityGrid, clampedDt)
       if (avoid) _dir.add(avoid).normalize()
       if (data.dodgeTimer > 0 && data.dodgeDir) _dir.addScaledVector(data.dodgeDir, 0.42)
       for (const other of gameRef.dragons) {
@@ -455,6 +457,9 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
         data.knockVel.multiplyScalar(Math.pow(0.001, clampedDt))
         if (data.knockVel.lengthSq() < 0.01) data.knockVel.set(0, 0, 0)
       }
+      // Hard guarantee after integration: a fast dragon that out-turns the
+      // avoidance field gets nudged out of any masonry it has entered.
+      keepDragonClear(data.pos, gameRef.coreCityGrid, gameRef.farCityGrid)
     }
     // Broad, deliberate power strokes: flight states change effort, not erratic flap speed.
     const t = MODE_TARGETS[data.mode] || MODE_TARGETS.cruise
