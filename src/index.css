@@ -768,6 +768,16 @@ html, body {
 }
 .ht-count { margin-left: auto; color: var(--hud-muted); font-size: 10px; }
 .ht-keys { display: inline-flex; gap: 2px; }
+/* Real previous/next aircraft controls in the loadout header. */
+.ht-hull-nav { display: inline-flex; gap: 3px; margin-left: auto; }
+.ht-hull-nav button {
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.04);
+  color: var(--hud-muted); cursor: pointer; transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.ht-hull-nav button:hover, .ht-hull-nav button:focus-visible {
+  color: var(--hud-amber); border-color: var(--hud-line-hot); background: rgba(245, 185, 66, 0.1);
+}
 .ht-section-label {
   display: flex; align-items: center; gap: 6px;
   padding-bottom: 5px; border-bottom: 1px solid var(--hud-line);

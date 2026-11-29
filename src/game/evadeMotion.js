@@ -1,14 +1,16 @@
 // Smooth lateral evade with a proper rollover to the pressed side.
 // Q = -1 (left), E = +1 (right). Pure helpers so direction and timing can be
 // unit-tested without a WebGL frame loop.
-export const EVADE_DURATION = 1.2
-// Enough lateral travel to actually dodge a fireball, while the clamped
-// per-frame step in Plane.jsx keeps it from reading as a teleport.
-export const EVADE_DISTANCE = 9
+export const EVADE_DURATION = 0.95
+// Enough lateral travel to actually clear a fireball's radius before it reaches
+// the aircraft. The per-frame clamp in Plane.jsx keeps it from reading as a
+// teleport; the shorter duration makes the dodge feel like a reflex, not a
+// scripted two-second animation.
+export const EVADE_DISTANCE = 13
 // One complete 360° roll in the pressed direction. The nose never yaws back;
 // only the airframe rotates about its own axis.
 export const EVADE_ROLL = Math.PI * 2
-export const EVADE_LIFT = 2
+export const EVADE_LIFT = 2.6
 
 export function evadeDirection(code) {
   if (code === 'KeyQ') return -1

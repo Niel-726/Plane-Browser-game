@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  EVADE_DISTANCE, EVADE_DURATION, EVADE_ROLL, advanceEvade,
+  EVADE_DISTANCE, EVADE_DURATION, EVADE_LIFT, EVADE_ROLL, advanceEvade,
   evadeBank, evadeDirection, evadeEase, evadeLift,
 } from '../game/evadeMotion.js'
 
@@ -47,6 +47,12 @@ describe('evade animation', () => {
   it('covers the intended lateral distance over the full slide', () => {
     const slide = (evadeEase(1) - evadeEase(0)) * EVADE_DISTANCE
     expect(slide).toBe(EVADE_DISTANCE)
+  })
+
+  it('is a short reflex dodge that clears a fireball radius', () => {
+    expect(EVADE_DURATION).toBeLessThan(1)
+    expect(EVADE_DISTANCE).toBeGreaterThanOrEqual(12)
+    expect(EVADE_LIFT).toBeGreaterThan(2)
   })
 
   it('spreads the slide across frames without a single-frame jump', () => {

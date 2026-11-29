@@ -227,9 +227,12 @@ export default function Plane() {
       // so the evade never snaps the airframe back to level on trigger.
       evade.current.startRoll = g.rotation.z
       gameRef.evasiveTime = EVADE_DURATION
-      gameRef.evasiveCd = 1.8
+      // Ready again shortly after the roll finishes; the old 1.8 s lockout
+      // left a dead window where a second incoming fireball was unavoidable.
+      gameRef.evasiveCd = EVADE_DURATION + 0.2
       gameRef.evasiveDir = gameRef.evasiveRequested
-      gameRef.evadeInvuln = 0.8 // brief fireball immunity while dodging
+      // Cover the whole slide (plus a small margin), not just its first half.
+      gameRef.evadeInvuln = EVADE_DURATION + 0.1
     }
     gameRef.evadeInvuln = Math.max(0, (gameRef.evadeInvuln || 0) - clampedDt)
     gameRef.evasiveRequested = 0
@@ -246,6 +249,8 @@ export default function Plane() {
       // from so manual roll and the Q/E dodge work together.
       if (k.KeyA || k.ArrowLeft) evade.current.startRoll += 1.9 * clampedDt
       else if (k.KeyD || k.ArrowRight) evade.current.startRoll -= 1.9 * clampedDt
+      // Keep the bank continuous with the normal clamp when the roll ends.
+      evade.current.startRoll = THREE.MathUtils.clamp(evade.current.startRoll, -1.1, 1.1)
       // Cap per-frame displacement so a stalled frame cannot teleport the
       // plane sideways; the remaining slide simply finishes on later frames.
       const slide = THREE.MathUtils.clamp(

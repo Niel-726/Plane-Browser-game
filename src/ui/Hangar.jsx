@@ -121,8 +121,9 @@ export default function Hangar() {
       if (e.code === 'Digit2') store.buyUpgrade('armor', previewAircraftId)
       if (e.code === 'Digit3') store.buyUpgrade('engine', previewAircraftId)
       if (e.code === 'Digit4') store.buyUpgrade('rocket', previewAircraftId)
-      if (e.code === 'KeyQ') store.cycleAircraft(-1)
-      if (e.code === 'KeyE') store.cycleAircraft(1)
+      // The header advertises arrow keys, so honor them as well as Q/E.
+      if (e.code === 'KeyQ' || e.code === 'ArrowLeft') { e.preventDefault(); store.cycleAircraft(-1) }
+      if (e.code === 'KeyE' || e.code === 'ArrowRight') { e.preventDefault(); store.cycleAircraft(1) }
       if (e.code === 'KeyF') store.cycleDifficulty()
       if (e.code === 'KeyT' && endlessUnlocked) store.startEndless()
       if (e.code === 'Escape') {
@@ -468,7 +469,18 @@ export default function Hangar() {
           <div className="ht-panel-head">
             <span className="ht-panel-index">02</span>
             <div><p className="ht-eyebrow">SQUADRON HANGAR</p><h2>LOADOUT</h2></div>
-            <span className="ht-count ht-kbd ht-keys"><ArrowLeft className="w-3 h-3" aria-hidden="true" /><ArrowRight className="w-3 h-3" aria-hidden="true" /></span>
+            {/* These used to be decorative "key hint" icons. They looked like
+                the change-aircraft control but had no click handler, so make
+                them the real previous/next buttons. Q/E and arrow keys work
+                too (see the key handler above). */}
+            <div className="ht-count ht-hull-nav">
+              <button type="button" aria-label="Previous aircraft [Q]" title="Previous aircraft (Q / ←)" onClick={() => store.cycleAircraft(-1)}>
+                <ArrowLeft className="w-3 h-3" aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Next aircraft [E]" title="Next aircraft (E / →)" onClick={() => store.cycleAircraft(1)}>
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           <div className="ht-hulls">
