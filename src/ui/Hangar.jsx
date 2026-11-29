@@ -3,7 +3,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import * as THREE from 'three'
 import { MISSIONS } from '../config/missions.js'
-import { useGameStore, ZERO_UPGRADES } from '../store.js'
+import { HUD_SCALE_STEPS, resolveHudScale, useGameStore, ZERO_UPGRADES } from '../store.js'
 import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/aircraft.js'
 import { RANKS, pilotRank as rankFor, rankPerks, formatPerks } from '../config/pilotRanks.js'
 import PlanePreview from '../game/PlanePreview.jsx'
@@ -27,6 +27,10 @@ const REGION_STYLE = {
 }
 
 const UPGRADE_ICONS = { gun: Target, armor: Shield, engine: Zap, rocket: ArrowUpRight }
+// Shared with the pause reticle lab and the live HUD so every surface offers
+// the same choices in the same order.
+const AIM_STYLES = ['circle', 'brackets', 'dot', 'cross']
+const CROSSHAIR_STYLES = ['default', 'dot', 'cross', 'gap', 'dynamic', 'circle', 'circle-dot', 'tshape']
 
 // Frames the preview plane at any canvas size. The canvas now fills the
 // viewport, so the aircraft becomes the centrepiece of the whole hangar.
@@ -76,13 +80,48 @@ function SegBar({ label, value, max, unit, ghost }) {
   )
 }
 
-function SettingRow({ label, value, onClick, active }) {
+// Settings now expose every choice at once instead of hiding them behind a
+// click-to-cycle button. `options` is [{ value, label }]; the active segment is
+// both visually marked and announced via aria-pressed.
+function SettingChoice({ label, options, value, onSelect }) {
   return (
     <div className="ht-setting">
-      <span>{label}</span>
-      <button type="button" className={`ht-setting-value ${active ? 'active' : ''}`} onClick={onClick}>
-        <span className="ht-mono">{value}</span><ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
+      <span className="ht-setting-label">{label}</span>
+      <div className="ht-setting-options" role="group" aria-label={label}>
+        {options.map((option) => {
+          const active = String(option.value) === String(value)
+          return (
+            <button
+              key={String(option.value)}
+              type="button"
+              className={`ht-setting-option ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => onSelect(option.value)}
+            >
+              {option.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// Continuous values (hue / saturation / brightness) use a real range input so
+// the whole scale is visible and directly selectable.
+function SettingRange({ label, value, min, max, step = 1, unit = '', onChange }) {
+  return (
+    <div className="ht-setting ht-setting-range">
+      <label className="ht-setting-label"><span>{label}</span><span className="ht-mono">{value}{unit}</span></label>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={label}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
     </div>
   )
 }
@@ -669,11 +708,45 @@ export default function Hangar() {
               {drawerTab === 'systems' && (
                 <>
                   <div className="ht-section-label">GRAPHICS & PRESENTATION</div>
-                  <SettingRow label="RENDER QUALITY" value={store.quality.toUpperCase()} active={store.quality !== 'auto'} onClick={() => store.setQuality(store.quality === 'auto' ? 'high' : store.quality === 'high' ? 'low' : 'auto')} />
-                  <SettingRow label="PIXEL SCALE" value={`${store.pixelSize}×`} onClick={() => store.setPixelSize(store.pixelSize === 3 ? 1 : store.pixelSize + 1)} />
-                  <SettingRow label="HIGH CONTRAST" value={store.highContrast ? 'ON' : 'OFF'} active={store.highContrast} onClick={() => store.setHighContrast(!store.highContrast)} />
-                  <SettingRow label="MOTION" value={store.reduceMotion ? 'REDUCED' : 'FULL'} active={store.reduceMotion} onClick={() => store.setReduceMotion(!store.reduceMotion)} />
-                  <SettingRow label="AUDIO" value={store.muted ? 'MUTED' : 'ON'} active={store.muted} onClick={() => store.setMuted(!store.muted)} />
+                  <SettingChoice
+                    label="RENDER QUALITY"
+                    value={store.quality}
+                    options={['auto', 'high', 'low'].map((v) => ({ value: v, label: v.toUpperCase() }))}
+                    onSelect={store.setQuality}
+                  />
+                  <SettingChoice
+                    label="PIXEL SCALE"
+                    value={store.pixelSize}
+                    options={[1, 2, 3].map((v) => ({ value: v, label: `${v}×` }))}
+                    onSelect={store.setPixelSize}
+                  />
+                  <SettingChoice
+                    label="HUD SCALE"
+                    value={store.hudScale}
+                    options={HUD_SCALE_STEPS.map((v) => ({
+                      value: v,
+                      label: v === 'auto' ? `AUTO ${Math.round(resolveHudScale('auto', window.innerWidth, window.innerHeight) * 100)}%` : `${Math.round(v * 100)}%`,
+                    }))}
+                    onSelect={store.setHudScale}
+                  />
+                  <SettingChoice
+                    label="HIGH CONTRAST"
+                    value={store.highContrast}
+                    options={[{ value: false, label: 'OFF' }, { value: true, label: 'ON' }]}
+                    onSelect={store.setHighContrast}
+                  />
+                  <SettingChoice
+                    label="MOTION"
+                    value={store.reduceMotion}
+                    options={[{ value: false, label: 'FULL' }, { value: true, label: 'REDUCED' }]}
+                    onSelect={store.setReduceMotion}
+                  />
+                  <SettingChoice
+                    label="AUDIO"
+                    value={store.muted}
+                    options={[{ value: false, label: 'ON' }, { value: true, label: 'MUTED' }]}
+                    onSelect={store.setMuted}
+                  />
                   <p className="ht-drawer-note">{store.muted ? <VolumeX className="w-3 h-3" aria-hidden="true" /> : <Volume2 className="w-3 h-3" aria-hidden="true" />} Settings persist to your local pilot record.</p>
                 </>
               )}
@@ -683,34 +756,46 @@ export default function Hangar() {
                   <div className="ht-section-label">LIVE PREVIEW</div>
                   <ReticlePreview />
                   <div className="ht-section-label">AIM ASSIST</div>
-                  <SettingRow label="AIM ASSIST" value={store.aimAssist ? 'ENGAGED' : 'OFF'} active={store.aimAssist} onClick={() => store.setAimAssist(!store.aimAssist)} />
-                  <SettingRow label="ASSIST STYLE" value={store.aimAssistStyle.toUpperCase()} onClick={() => {
-                    const styles = ['circle', 'brackets', 'dot', 'cross']
-                    store.setAimAssistStyle(styles[(styles.indexOf(store.aimAssistStyle) + 1) % styles.length])
-                  }} />
+                  <SettingChoice
+                    label="AIM ASSIST"
+                    value={store.aimAssist}
+                    options={[{ value: false, label: 'OFF' }, { value: true, label: 'ENGAGED' }]}
+                    onSelect={store.setAimAssist}
+                  />
+                  <SettingChoice
+                    label="ASSIST STYLE"
+                    value={store.aimAssistStyle}
+                    options={AIM_STYLES.map((v) => ({ value: v, label: v.toUpperCase() }))}
+                    onSelect={store.setAimAssistStyle}
+                  />
                   <div className="ht-section-label">CROSSHAIR</div>
-                  <SettingRow label="STYLE" value={store.crosshairStyle.toUpperCase()} onClick={() => {
-                    const styles = ['default', 'dot', 'cross', 'gap', 'dynamic', 'circle', 'circle-dot', 'tshape']
-                    store.setCrosshairStyle(styles[(styles.indexOf(store.crosshairStyle) + 1) % styles.length])
-                  }} />
-                  <SettingRow label="SIZE" value={String(store.crosshairSize)} onClick={() => store.setCrosshairSize(store.crosshairSize === 4 ? 1 : store.crosshairSize + 1)} />
-                  <SettingRow label="GAP" value={String(store.crosshairGap)} onClick={() => store.setCrosshairGap(store.crosshairGap === 4 ? 0 : store.crosshairGap + 1)} />
-                  <SettingRow label="OPACITY" value={`${Math.round(store.crosshairOpacity * 100)}%`} onClick={() => {
-                    const values = [0.3, 0.5, 0.7, 1.0]
-                    store.setCrosshairOpacity(values[(values.indexOf(store.crosshairOpacity) + 1) % values.length])
-                  }} />
-                  <SettingRow label="HUE" value={`${store.crosshairColorH}°`} onClick={() => {
-                    const hues = [0, 30, 60, 120, 180, 240, 270, 300]
-                    store.setCrosshairColorH(hues[(hues.indexOf(store.crosshairColorH) + 1) % hues.length])
-                  }} />
-                  <SettingRow label="SATURATION" value={`${store.crosshairColorS}%`} onClick={() => {
-                    const sats = [0, 50, 75, 100]
-                    store.setCrosshairColorS(sats[(sats.indexOf(store.crosshairColorS) + 1) % sats.length])
-                  }} />
-                  <SettingRow label="BRIGHTNESS" value={`${store.crosshairColorL}%`} onClick={() => {
-                    const brts = [25, 50, 75, 90]
-                    store.setCrosshairColorL(brts[(brts.indexOf(store.crosshairColorL) + 1) % brts.length])
-                  }} />
+                  <SettingChoice
+                    label="STYLE"
+                    value={store.crosshairStyle}
+                    options={CROSSHAIR_STYLES.map((v) => ({ value: v, label: v.toUpperCase() }))}
+                    onSelect={store.setCrosshairStyle}
+                  />
+                  <SettingChoice
+                    label="SIZE"
+                    value={store.crosshairSize}
+                    options={[1, 2, 3, 4].map((v) => ({ value: v, label: String(v) }))}
+                    onSelect={store.setCrosshairSize}
+                  />
+                  <SettingChoice
+                    label="GAP"
+                    value={store.crosshairGap}
+                    options={[0, 1, 2, 3, 4].map((v) => ({ value: v, label: String(v) }))}
+                    onSelect={store.setCrosshairGap}
+                  />
+                  <SettingChoice
+                    label="OPACITY"
+                    value={store.crosshairOpacity}
+                    options={[0.3, 0.5, 0.7, 1].map((v) => ({ value: v, label: `${Math.round(v * 100)}%` }))}
+                    onSelect={store.setCrosshairOpacity}
+                  />
+                  <SettingRange label="HUE" value={store.crosshairColorH} min={0} max={360} step={5} unit="°" onChange={store.setCrosshairColorH} />
+                  <SettingRange label="SATURATION" value={store.crosshairColorS} min={0} max={100} step={5} unit="%" onChange={store.setCrosshairColorS} />
+                  <SettingRange label="BRIGHTNESS" value={store.crosshairColorL} min={10} max={100} step={5} unit="%" onChange={store.setCrosshairColorL} />
                   <div className="ht-section-label">COLOR PRESETS</div>
                   <div className="ht-swatches">
                     {['#FF0000', '#FF4400', '#FFAA00', '#44FF00', '#00FFAA', '#0088FF', '#8844FF', '#FF00AA', '#FFFFFF', '#FFFF00', '#00FFFF', '#FF00FF'].map((color) => (

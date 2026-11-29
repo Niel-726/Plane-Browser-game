@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import {
-  buildFarCityGrid, avoidFarCity, avoidCityBuildings, keepDragonClear, CITY_GRID_CELL,
+  buildFarCityGrid, avoidFarCity, avoidCityBuildings, keepDragonClear, raidApproachPoint, wallEscapeDirection, CITY_GRID_CELL,
 } from '../game/dragonRouting.js'
+import { applyKnockback, setKnockback, DRAGON_KNOCK } from '../game/knockback.js'
 
 const tower = (x, z, h = 100, w = 14, d = 12) => ({ x, z, h, w, d, kind: 0 })
 
@@ -82,10 +83,56 @@ describe('core-city dragon avoidance', () => {
     expect(avoidCityBuildings(pos, new THREE.Vector3(0, 0, 1), {}, grid, null, 0.016)).toBe(null)
   })
 
-  it('pushes a dragon out of a footprint it has already entered', () => {
+  it('pushes a dragon out of a footprint it has already entered and stays clear', () => {
     const grid = buildFarCityGrid([{ x: 0, z: 0, w: 20, d: 20, h: 40, blockH: 120 }], CITY_GRID_CELL)
     const pos = new THREE.Vector3(2, 80, 1)
-    keepDragonClear(pos, grid, null)
+    const normal = keepDragonClear(pos, grid, null)
     expect(Math.abs(pos.x) >= 22 || Math.abs(pos.z) >= 22).toBe(true)
+    expect(normal).not.toBe(null)
+    expect(normal.top).toBe(120)
+    const settled = pos.clone()
+    expect(keepDragonClear(settled, grid, null)).toBe(null)
+    expect(settled.distanceTo(pos)).toBe(0)
+  })
+
+  it('ignores rubble in steering and push-out', () => {
+    const building = { x: 0, z: 0, w: 20, d: 20, h: 40, blockH: 120, rubble: false }
+    const grid = buildFarCityGrid([building], CITY_GRID_CELL)
+    const pos = new THREE.Vector3(1, 80, 0)
+    expect(keepDragonClear(pos, grid, null)).not.toBe(null)
+    building.rubble = true
+    const free = new THREE.Vector3(1, 80, 0)
+    expect(keepDragonClear(free, grid, null)).toBe(null)
+  })
+
+  it('stages raid waypoints above the published roof, not the raw box height', () => {
+    const point = raidApproachPoint(
+      { x: 120, y: 120, z: 0 },
+      { x: 0, z: 0, h: 100, blockH: 160, w: 20, d: 20 },
+    )
+    expect(point.y).toBe(200)
+  })
+
+  it('does not pin a dragon that keeps flying into a tower', () => {
+    const grid = buildFarCityGrid([{ x: 0, z: 0, w: 20, d: 20, h: 40, blockH: 120 }], CITY_GRID_CELL)
+    const pos = new THREE.Vector3(2, 80, 0)
+    const velocity = new THREE.Vector3()
+    const heading = new THREE.Vector3(0, 0, 1)
+    for (let i = 0; i < 120; i++) {
+      pos.addScaledVector(heading, 25 * 0.016)
+      applyKnockback(pos, velocity, 0.016, DRAGON_KNOCK)
+      const contact = keepDragonClear(pos, grid, null)
+      if (contact) setKnockback(velocity, contact.x, DRAGON_KNOCK.lift, contact.z, DRAGON_KNOCK.speed)
+    }
+    expect(Math.abs(pos.x) >= 22 || Math.abs(pos.z) >= 22).toBe(true)
+  })
+
+  it('escapes a wall tangentially while climbing above its roof', () => {
+    const escape = wallEscapeDirection(
+      { x: 1, z: 0 }, { x: -1, z: 0 }, 120, 80,
+    )
+    expect(Math.abs(escape.x)).toBeLessThan(1e-6)
+    expect(escape.z).toBeGreaterThan(0)
+    expect(escape.y).toBeGreaterThan(0)
   })
 })

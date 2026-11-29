@@ -9,6 +9,7 @@ import { mapConfig } from './balance.js'
 import { GUN_HEAT } from './weapons.js'
 import { pointInAnyBuilding, firstBuildingHitT } from './projectileOcclusion.js'
 import { resolvePlaneCollision, pushOutOfBuilding } from './buildingCollision.js'
+import { applyKnockback, PLANE_KNOCK, setKnockback } from './knockback.js'
 import { useQualityTier } from './quality.js'
 import AircraftRenderer from './AircraftRenderer.jsx'
 
@@ -60,6 +61,15 @@ function checkColliders(list, grid, g, store, from = null) {
   if (!hit) return false
   if (hit.b) pushOutOfBuilding(g.position, hit)
   if (gameRef.crashCooldown <= 0) {
+    // Bounce away along the exit axis instead of sticking to the wall. The
+    // impulse is integrated (and swept-tested) over the next few frames.
+    if (hit.b) {
+      if (hit.pushX < hit.pushZ) setKnockback(gameRef.knockVel, Math.sign(hit.dx || 1), 0, 0, PLANE_KNOCK.speed)
+      else setKnockback(gameRef.knockVel, 0, 0, Math.sign(hit.dz || 1), PLANE_KNOCK.speed)
+    } else if (from) {
+      setKnockback(gameRef.knockVel,
+        g.position.x - from.x, 0, g.position.z - from.z, PLANE_KNOCK.speed)
+    }
     // Skyline strikes are glancing scrapes, not the heavy penalty of hitting a
     // destructible core tower. They still stop the plane going through it.
     const far = hit.far
@@ -203,6 +213,9 @@ export default function Plane() {
     const engineLvl = store.upgrades.engine
     const k = gameRef.keys
     _prevPos.copy(g.position)
+    // Impact impulse first, so the swept building test below covers both the
+    // knockback segment and the normal flight segment in one pass.
+    applyKnockback(g.position, gameRef.knockVel, clampedDt, PLANE_KNOCK)
 
     // Throttle: ↑/↓ + wheel only (W/S is now pitch up/down)
     if (k.ArrowUp) gameRef.throttle = Math.min(1, gameRef.throttle + clampedDt * 0.6)
@@ -311,8 +324,13 @@ export default function Plane() {
     // 580m, hard clamp at 650m.
     const cx = gameRef.cityCenter.x, cz = gameRef.cityCenter.z
     const horizDist = Math.hypot(g.position.x - cx, g.position.z - cz)
-    gameRef.outOfBounds = horizDist > 580
-    if (horizDist > 650) {
+    // The player starts beyond the coastline: let the approach run in without
+    // an instant "return to combat zone" alert or a teleport to the boundary.
+    // The grace ends once the city is inside 620 m; after that the normal
+    // warning / hard clamp apply if the player flies out again.
+    if (gameRef.approachGrace && horizDist < 620) gameRef.approachGrace = false
+    gameRef.outOfBounds = !gameRef.approachGrace && horizDist > 580
+    if (!gameRef.approachGrace && horizDist > 650) {
       const s = 650 / horizDist
       g.position.x = cx + (g.position.x - cx) * s
       g.position.z = cz + (g.position.z - cz) * s

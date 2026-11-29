@@ -5,6 +5,34 @@ import { useGameStore } from '../store.js'
 const CROSSHAIR_SIZES = { 1: 16, 2: 20, 3: 26, 4: 32 }
 const CROSSHAIR_GAPS = { 0: 0, 1: 2, 2: 4, 3: 6, 4: 8 }
 
+// One SVG shape set shared by the live HUD ring and the settings preview.
+// Drawn from paths instead of clipping a bordered box, so brackets and the
+// cross stay complete at every size (the old clip-path cut their corners off).
+export function AimAssistRenderer({ style = 'circle', color = '#22C55E', opacity = 1, size = 48, locked = false, className = '' }) {
+  const s = Math.max(10, size)
+  const stroke = 4 // viewBox units: scales with the rendered size
+  const common = { fill: 'none', stroke: color, strokeWidth: stroke, strokeLinecap: 'square', opacity }
+  const svg = (children) => (
+    <svg className={className} width={s} height={s} viewBox="0 0 100 100" style={{ filter: `drop-shadow(0 0 3px ${color})` }} aria-hidden="true">
+      {children}
+    </svg>
+  )
+  if (style === 'brackets') {
+    const a = 26 // corner arm length, percent of the box
+    return svg(['4 ' + a + ' L 4 4 L ' + a + ' 4',
+      (100 - a) + ' 4 L 96 4 L 96 ' + a,
+      '96 ' + (100 - a) + ' L 96 96 L ' + (100 - a) + ' 96',
+      a + ' 96 L 4 96 L 4 ' + (100 - a)].map((d, i) => <path key={i} d={'M ' + d} {...common} />))
+  }
+  if (style === 'cross') {
+    return svg(<path d="M 50 4 V 33 M 50 67 V 96 M 4 50 H 33 M 67 50 H 96" {...common} />)
+  }
+  if (style === 'dot') {
+    return svg(<circle cx="50" cy="50" r="20" fill={color} opacity={opacity} />)
+  }
+  return svg(<circle cx="50" cy="50" r="45" {...common} strokeDasharray={locked ? undefined : '10 8'} />)
+}
+
 export function CrosshairRenderer({ style, color, size, gap, opacity }) {
   const baseSize = CROSSHAIR_SIZES[size] || 20
   const gapSize = CROSSHAIR_GAPS[gap] || 4
@@ -93,10 +121,12 @@ export default function ReticlePreview({ className = '' }) {
           opacity={s.crosshairOpacity}
         />
         {s.aimAssist && (
-          <div
-            className="hud-preview-assist"
-            style={{ borderColor: s.crosshairColor, opacity: s.crosshairOpacity * 0.7 }}
-            aria-hidden="true"
+          <AimAssistRenderer
+            className="hud-preview-assist-svg"
+            style={s.aimAssistStyle}
+            color={s.crosshairColor}
+            opacity={s.crosshairOpacity * 0.7}
+            size={s.aimAssistStyle === 'dot' ? 48 : 104}
           />
         )}
         <span className="hud-preview-tag hud-mono">LIVE</span>

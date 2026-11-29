@@ -1164,6 +1164,21 @@ html, body {
 }
 .ht-setting-value:hover, .ht-setting-value.active { color: var(--hud-amber); border-color: var(--hud-line-hot); background: rgba(245, 185, 66, 0.08); }
 .ht-setting-value .ht-mono { font-size: 10px; }
+
+/* Every option is visible at once; no hidden click-to-cycle state. */
+.ht-setting-label { flex: 0 0 108px; color: var(--hud-muted); font-size: 10px; letter-spacing: 0.1em; }
+.ht-setting-options { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+.ht-setting-option {
+  min-height: 26px; padding: 4px 7px;
+  border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.025);
+  color: var(--hud-muted); font-family: var(--hud-mono); font-size: 9px; letter-spacing: 0.05em;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.ht-setting-option:hover { color: var(--hud-text); border-color: var(--hud-line-hot); }
+.ht-setting-option.active { color: var(--hud-amber); border-color: var(--hud-amber); background: rgba(245, 185, 66, 0.12); }
+.ht-setting-range { display: grid; grid-template-columns: 108px minmax(0, 1fr); }
+.ht-setting-range .ht-setting-label { display: flex; justify-content: space-between; gap: 8px; flex: none; }
+.ht-setting-range input[type="range"] { width: 100%; accent-color: var(--hud-amber); cursor: pointer; }
 .ht-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px; }
 .ht-swatches button { height: 28px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); transition: transform 160ms ease, box-shadow 160ms ease; }
 .ht-swatches button:hover { transform: translateY(-2px); }
@@ -1257,7 +1272,16 @@ html, body {
   --hud-mono-font: "JetBrains Mono", "Consolas", monospace;
 
   position: fixed; inset: 0;
-  width: 100vw; height: 100vh; height: 100dvh;
+  /* The HUD is a fixed-layout cockpit: scale the whole layer as one unit so
+     corner panels keep their proportions on 720p laptops, 1440p desktops and
+     ultrawide monitors. The oversized box compensates for the transform so
+     its edges still land exactly on the viewport edges. */
+  --hud-scale: 1;
+  width: calc(100vw / var(--hud-scale));
+  height: calc(100vh / var(--hud-scale));
+  height: calc(100dvh / var(--hud-scale));
+  transform: scale(var(--hud-scale));
+  transform-origin: top left;
   z-index: 15;
   pointer-events: none;
   color: var(--hud-text);
@@ -1411,14 +1435,8 @@ html, body {
 /* Reticle + dynamic cues */
 .hud-reticle { position: fixed; z-index: 30; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85)); }
 .hud-aim-ring { position: fixed; z-index: 20; pointer-events: none; filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.8)); }
-.hud-aim-ring.locked { box-shadow: 0 0 14px rgba(245, 185, 66, 0.8); }
-.hud-aim-tick { position: absolute; background: var(--hud-amber); }
-.hud-aim-tick.top, .hud-aim-tick.bottom { left: 50%; width: 1px; height: 8px; transform: translateX(-50%); }
-.hud-aim-tick.top { top: -4px; }
-.hud-aim-tick.bottom { bottom: -4px; }
-.hud-aim-tick.left, .hud-aim-tick.right { top: 50%; width: 8px; height: 1px; transform: translateY(-50%); }
-.hud-aim-tick.left { left: -4px; }
-.hud-aim-tick.right { right: -4px; }
+.hud-aim-ring svg { display: block; overflow: visible; }
+.hud-aim-ring.locked { box-shadow: 0 0 14px rgba(245, 185, 66, 0.8); border-radius: 50%; }
 .hud-alert {
   position: absolute; z-index: 6; top: 21%; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 8px; padding: 7px 16px;
@@ -1493,7 +1511,10 @@ html, body {
 }
 .hud-preview-cross { position: absolute; left: 50%; top: 0; width: 1px; height: 100%; background: rgba(146, 175, 203, 0.14); }
 .hud-preview-cross::after { content: ''; position: absolute; left: -100px; top: 100px; width: 200px; height: 1px; background: rgba(146, 175, 203, 0.14); }
-.hud-preview-assist { position: absolute; width: 110px; height: 110px; border: 2px dashed; border-radius: 50%; }
+/* The preview reuses the live SVG shapes, centred in the reticle grid. */
+.hud-preview-assist-svg {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+}
 .hud-preview-tag { position: absolute; right: 6px; top: 6px; font-size: 8px; letter-spacing: 0.12em; color: var(--hud-green); }
 .hud-preview-note { margin: 0 0 8px; font-size: 8px; text-align: center; letter-spacing: 0.06em; color: var(--hud-muted); }
 .hud-preview-note b { color: var(--hud-amber); font-weight: 500; }
@@ -1565,4 +1586,153 @@ html, body {
   .hud-meter-crit i, .hud-gauge-label b.hot, .hud-city-row b.hot,
   .hud-overheat-badge, .hud-alert.warning, .hud-lock, .hud-contact-hostile.boss { animation: none !important; }
   .hud-pause, .hud-pause-panel { animation: none !important; }
+}
+
+/* Restart is the dangerous-but-common pause action: give it a warm outline so
+   it reads as distinct from the neutral "return to hangar" button. */
+.hud-restart { border-color: rgba(245, 185, 66, 0.32); color: var(--hud-amber); }
+.hud-restart .hud-kbd { border-color: rgba(245, 185, 66, 0.4); color: var(--hud-amber); }
+
+/* ==========================================================================
+   LANDING / LAUNCH SPLASH — shown once per page load, before the hangar
+   ========================================================================== */
+.landing {
+  --ld-bg: #070b14;
+  --ld-line: rgba(146, 175, 203, 0.18);
+  --ld-line-hot: rgba(245, 185, 66, 0.5);
+  --ld-amber: #f5b942;
+  --ld-text: #f2f6fb;
+  --ld-muted: #93a7bb;
+  --ld-dim: #66798d;
+  --ld-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --ld-mono: "JetBrains Mono", "Consolas", monospace;
+
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-items: center;
+  /* Short laptop screens must still reach the enter button; the centred grid
+     would otherwise clip the top and bottom at ~480 px of viewport height. */
+  overflow-y: auto; overflow-x: hidden;
+  padding: 56px 0 24px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(245, 185, 66, 0.11), transparent 55%),
+    radial-gradient(ellipse at 50% 120%, rgba(98, 200, 242, 0.09), transparent 60%),
+    var(--ld-bg);
+  color: var(--ld-text);
+  font-family: var(--ld-display);
+  letter-spacing: 0.02em;
+}
+.landing * { box-sizing: border-box; }
+.landing button { cursor: pointer; font-family: inherit; }
+.landing :focus-visible { outline: 2px solid var(--ld-amber); outline-offset: 2px; }
+
+.landing-grid {
+  position: absolute; inset: -20%;
+  background-image:
+    linear-gradient(rgba(146, 175, 203, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(146, 175, 203, 0.055) 1px, transparent 1px);
+  background-size: 42px 42px;
+  transform: perspective(700px) rotateX(62deg) scale(1.6);
+  transform-origin: center 75%;
+  pointer-events: none;
+}
+.landing-scan {
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(0, 0, 0, 0.16) 3px 4px);
+  opacity: 0.5;
+}
+.landing-inner {
+  position: relative; z-index: 1;
+  width: min(760px, calc(100vw - 32px));
+  padding: 26px 0;
+  animation: landing-in 420ms ease-out both;
+}
+@keyframes landing-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.landing-brand { text-align: center; }
+.landing-eyebrow {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; color: var(--ld-amber);
+  font-family: var(--ld-mono); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+}
+.landing-title {
+  margin: 8px 0 0; font-size: clamp(44px, 9vw, 82px); line-height: 0.92;
+  font-weight: 700; letter-spacing: 0.06em;
+  text-shadow: 0 0 32px rgba(245, 185, 66, 0.24);
+}
+.landing-title span { color: var(--ld-amber); }
+.landing-subtitle { margin: 10px 0 0; color: var(--ld-muted); font-family: var(--ld-mono); font-size: 10px; letter-spacing: 0.22em; }
+.landing-rule {
+  height: 1px; margin: 20px auto 0; width: 88%;
+  background: linear-gradient(90deg, transparent, var(--ld-line-hot), transparent);
+}
+
+.landing-panel {
+  margin-top: 18px; padding: 20px 22px;
+  border: 1px solid var(--ld-line-hot);
+  background: linear-gradient(180deg, rgba(16, 25, 40, 0.96), rgba(7, 12, 21, 0.97));
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(98, 200, 242, 0.03);
+}
+.landing-panel-head { display: flex; align-items: center; gap: 14px; }
+.landing-panel-head > span:first-child {
+  display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto;
+  border: 1px solid var(--ld-line-hot); color: var(--ld-amber);
+  font-family: var(--ld-mono); font-size: 10px;
+}
+.landing-panel-head h2 { margin: 2px 0 0; font-size: 22px; letter-spacing: 0.14em; }
+.landing-corner { margin-left: auto; width: 10px; height: 10px; border-top: 1px solid var(--ld-amber); border-right: 1px solid var(--ld-amber); }
+
+.landing-load { margin-top: 18px; padding: 12px; border: 1px solid var(--ld-line); background: rgba(255, 255, 255, 0.025); }
+.landing-load-row { display: flex; align-items: center; gap: 10px; color: var(--ld-amber); font-family: var(--ld-mono); font-size: 10px; letter-spacing: 0.1em; }
+.landing-status { flex: 1; color: var(--ld-text); }
+.landing-mono { font-family: var(--ld-mono); color: var(--ld-amber); font-variant-numeric: tabular-nums; }
+.landing-track { height: 6px; margin-top: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--ld-line); }
+.landing-track i { display: block; height: 100%; background: linear-gradient(90deg, #b7802a, var(--ld-amber), #ffd783); box-shadow: 0 0 14px rgba(245, 185, 66, 0.45); transition: width 220ms ease; }
+.landing-track i.failed { background: #f2766b; box-shadow: none; }
+.landing-note { margin: 9px 0 0; color: var(--ld-muted); font-size: 12px; line-height: 1.5; }
+
+.landing-brief { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.landing-brief li { display: flex; align-items: center; gap: 10px; color: var(--ld-muted); font-size: 12px; letter-spacing: 0.04em; }
+.landing-brief li svg { flex: 0 0 auto; color: var(--ld-amber); }
+.landing-brief b { color: var(--ld-text); }
+
+.landing-enter {
+  position: relative; width: 100%; min-height: 46px; margin-top: 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid var(--ld-amber);
+  background: linear-gradient(100deg, #a4691d, #e8a33d 45%, var(--ld-amber) 75%, #ffd27a);
+  color: #1a1004; font-size: 14px; font-weight: 700; letter-spacing: 0.16em;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: 0 0 26px rgba(245, 185, 66, 0.3);
+}
+.landing-enter:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 0 42px rgba(245, 185, 66, 0.5); }
+.landing-enter:disabled { cursor: wait; filter: saturate(0.35) brightness(0.7); box-shadow: none; }
+.landing-kbd {
+  position: absolute; right: 12px; padding: 2px 6px;
+  border: 1px solid rgba(26, 16, 4, 0.35); background: rgba(255, 255, 255, 0.2);
+  font-family: var(--ld-mono); font-size: 9px; letter-spacing: 0.1em;
+}
+.landing-footer { margin: 16px 0 0; text-align: center; color: var(--ld-muted); font-family: var(--ld-mono); font-size: 9px; letter-spacing: 0.12em; }
+.landing-footer span { color: var(--ld-amber); margin: 0 6px; }
+
+/* Secondary escape hatch for players who already know the game. Kept at a
+   44x44 touch target per the interaction guidelines. */
+.landing-skip {
+  position: absolute; z-index: 3; top: 16px; right: 16px;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 44px; min-height: 44px; padding: 0 12px;
+  border: 1px solid var(--ld-line); background: rgba(255, 255, 255, 0.04);
+  color: var(--ld-muted); font-family: var(--ld-mono); font-size: 9px; letter-spacing: 0.12em;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.landing-skip:hover, .landing-skip:focus-visible { color: var(--ld-amber); border-color: var(--ld-line-hot); background: rgba(245, 185, 66, 0.1); }
+
+@media (max-width: 620px) {
+  .landing-panel { padding: 16px; }
+  .landing-brief { display: none; }
+  .landing-footer { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-inner { animation: none; }
+  .landing-scan { display: none; }
 }

@@ -9,6 +9,9 @@ export function cityRaidSpawnPoint(building, angle, distance = 260, altitude = 1
 }
 
 export const CITY_GRID_CELL = 40
+// One threshold for steering and push-out. The old 25/6 split left a 19 m band
+// where a dragon could clip upper floors with neither behaviour reacting.
+const DRAGON_TOP_CLEARANCE = 12
 
 // Static coarse XZ grid of the non-destructible skyline. Built once per mission
 // by City.jsx and shared by dragon steering and projectile occlusion.
@@ -34,6 +37,8 @@ export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
       x: b.x, z: b.z, hx, hz, top,
       w: b.w ?? 10, d: b.d ?? b.w ?? 10,
       h: b.h ?? 0, blockH: top,
+      // Live reference so rubble can invalidate a static grid entry immediately.
+      ref: b,
     }
     const x0 = Math.floor((b.x - hx) / cell), x1 = Math.floor((b.x + hx) / cell)
     const z0 = Math.floor((b.z - hz) / cell), z1 = Math.floor((b.z + hz) / cell)
@@ -57,7 +62,7 @@ const _steer = new THREE.Vector3()
 
 // Transient steering away from skyline towers. Does not modify waypoints, so
 // raid/exit targets remain intact when the detour ends.
-function findThreat(pos, normDir, grid, cell) {
+function findThreat(pos, normDir, grid, cell, ignore = null) {
   if (!grid || !grid.size) return null
   let threat = null
   for (const look of [30, 70, 110]) {
@@ -66,7 +71,8 @@ function findThreat(pos, normDir, grid, cell) {
     const bucket = grid.get(key)
     if (!bucket) continue
     for (const t of bucket) {
-      if (pos.y >= t.top + 25) continue
+      if (t.ref?.rubble || t.ref === ignore) continue
+      if (pos.y >= t.top + DRAGON_TOP_CLEARANCE) continue
       if (Math.abs(_sample.x - t.x) > t.hx || Math.abs(_sample.z - t.z) > t.hz) continue
       if (!threat || t.top > threat.top) threat = t
     }
@@ -112,12 +118,12 @@ export function avoidFarCity(pos, desired, data, grid, dt = 0.016, cell = CITY_G
 // Dragons must clear BOTH skylines: the non-destructible outer ring and the
 // destructible core. The core grid uses each building's published blockH, so
 // taller towers are no longer invisible to steering.
-export function avoidCityBuildings(pos, desired, data, coreGrid, farGrid, dt = 0.016) {
+export function avoidCityBuildings(pos, desired, data, coreGrid, farGrid, dt = 0.016, ignore = null) {
   const len = desired.length()
   if (len < 0.0001) return null
   _normDir.copy(desired).divideScalar(len)
-  const farThreat = findThreat(pos, _normDir, farGrid, CITY_GRID_CELL)
-  const coreThreat = findThreat(pos, _normDir, coreGrid, CITY_GRID_CELL)
+  const farThreat = findThreat(pos, _normDir, farGrid, CITY_GRID_CELL, ignore)
+  const coreThreat = findThreat(pos, _normDir, coreGrid, CITY_GRID_CELL, ignore)
   let threat = farThreat
   if (coreThreat && (!threat || coreThreat.top > threat.top)) threat = coreThreat
   if (!threat) {
@@ -131,23 +137,50 @@ export function avoidCityBuildings(pos, desired, data, coreGrid, farGrid, dt = 0
 // Safety net: if a dragon is inside a footprint below its roof, nudge it out
 // along the shallowest axis so it never renders intersecting masonry.
 export function keepDragonClear(pos, coreGrid, farGrid) {
-  for (const grid of [farGrid, coreGrid]) {
-    if (!grid || !grid.size) continue
-    const key = `${Math.floor(pos.x / grid.cell)},${Math.floor(pos.z / grid.cell)}`
-    const bucket = grid.get(key)
-    if (!bucket) continue
-    for (const t of bucket) {
-      if (pos.y >= t.top + 6) continue
-      const dx = pos.x - t.x, dz = pos.z - t.z
-      const hx = t.hx || (t.w || 10) / 2 + 12
-      const hz = t.hz || (t.d || t.w || 10) / 2 + 12
-      if (Math.abs(dx) >= hx || Math.abs(dz) >= hz) continue
-      const px = hx - Math.abs(dx), pz = hz - Math.abs(dz)
-      if (px < pz) pos.x = t.x + Math.sign(dx || 1) * hx
-      else pos.z = t.z + Math.sign(dz || 1) * hz
+  let normal = null
+  // A push out of one grid can land inside the other; iterate to convergence.
+  // The 0.5 m margin stops floating-point drift re-triggering the push.
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false
+    for (const grid of [farGrid, coreGrid]) {
+      if (!grid || !grid.size) continue
+      const key = `${Math.floor(pos.x / grid.cell)},${Math.floor(pos.z / grid.cell)}`
+      const bucket = grid.get(key)
+      if (!bucket) continue
+      for (const t of bucket) {
+        if (t.ref?.rubble || pos.y >= t.top + DRAGON_TOP_CLEARANCE) continue
+        const dx = pos.x - t.x, dz = pos.z - t.z
+        const hx = t.hx || (t.w || 10) / 2 + 12
+        const hz = t.hz || (t.d || t.w || 10) / 2 + 12
+        if (Math.abs(dx) >= hx || Math.abs(dz) >= hz) continue
+        const px = hx - Math.abs(dx), pz = hz - Math.abs(dz)
+        if (px < pz) {
+          const sign = dx >= 0 ? 1 : -1
+          pos.x = t.x + sign * (hx + 0.5)
+          normal = { x: sign, z: 0, top: t.top }
+        } else {
+          const sign = dz >= 0 ? 1 : -1
+          pos.z = t.z + sign * (hz + 0.5)
+          normal = { x: 0, z: sign, top: t.top }
+        }
+        moved = true
+      }
     }
+    if (!moved) break
   }
-  return pos
+  // Returns the last contact normal so the caller can add a decaying impulse.
+  return normal
+}
+
+// Tangential escape direction after a wall contact: slide along the face and
+// climb above the roof, never back into the building. Exported so the stuck-
+// dragon behaviour can be unit tested without the WebGL frame loop.
+export function wallEscapeDirection(normal, heading, top, y) {
+  const nx = normal?.x || 0, nz = normal?.z || 0
+  const cross = heading ? heading.x * nz - heading.z * nx : 1
+  const side = cross >= 0 ? 1 : -1
+  const climb = THREE.MathUtils.clamp((top + 25 - y) / 70, 0, 0.9)
+  return { x: -nz * side, y: climb, z: nx * side, side }
 }
 
 export function raidApproachPoint(position, building, heading) {
@@ -161,9 +194,13 @@ export function raidApproachPoint(position, building, heading) {
   const width = Number.isFinite(building.w) ? building.w : 0
   const depth = Number.isFinite(building.d) ? building.d : width
   const clearance = Math.hypot(width / 2, depth / 2) + 26
+  // Stage above the *published* roof, not the raw box height: core supertalls
+  // have blockH far above h, and h+48 used to land inside the solid volume,
+  // so the dragon could never reach its own waypoint and stalled at the wall.
+  const roof = building.blockH ?? building.h
   return new THREE.Vector3(
     building.x + outward.x * clearance,
-    building.h + 48,
+    roof + 40,
     building.z + outward.z * clearance,
   )
 }

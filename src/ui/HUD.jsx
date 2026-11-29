@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useGameStore } from '../store.js'
+import { HUD_SCALE_STEPS, hudScaleLabel, resolveHudScale, useGameStore } from '../store.js'
 import { gameRef } from '../game/gameRef.js'
 import { gunHeatState } from '../game/weapons.js'
 import { hudPriorityState } from '../game/hudPriority.js'
@@ -12,7 +12,7 @@ import {
   Settings, X, ArrowUpRight, ChevronRight, ChevronLeft,
   Move, Eye, Minimize2, Circle, Maximize2,
 } from 'lucide-react'
-import ReticlePreview, { CrosshairRenderer } from './ReticlePreview.jsx'
+import ReticlePreview, { AimAssistRenderer, CrosshairRenderer } from './ReticlePreview.jsx'
 
 function fmt(s) {
   const v = Math.max(0, Math.ceil(s || 0))
@@ -223,9 +223,17 @@ export default function HUD() {
   const showTutorial = useGameStore((s) => s.showTutorial)
   const dismissTutorial = useGameStore((s) => s.dismissTutorial)
   const togglePause = useGameStore((s) => s.togglePause)
+  const retry = useGameStore((s) => s.retry)
   const goHangar = useGameStore((s) => s.goHangar)
   const isEndless = useGameStore((s) => s.isEndless)
   const runCoins = useGameStore((s) => s.runCoins)
+  // HUD scale: auto fits the viewport, explicit steps override it.
+  const hudScale = useGameStore((s) => s.hudScale)
+  const setHudScale = useGameStore((s) => s.setHudScale)
+  const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
+  const hudUnit = resolveHudScale(hudScale, viewport.w, viewport.h)
+  const hudUnitRef = useRef(hudUnit)
+  hudUnitRef.current = hudUnit
   // Aim Assist & Crosshair settings
   const aimAssist = useGameStore((s) => s.aimAssist)
   const aimAssistStyle = useGameStore((s) => s.aimAssistStyle)
@@ -254,9 +262,17 @@ export default function HUD() {
   const [bossFlash, setBossFlash] = useState(0)
 
   useEffect(() => {
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight })
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
     const onMove = (e) => {
       const el = reticleRef.current
-      if (el) { el.style.left = `${e.clientX}px`; el.style.top = `${e.clientY}px` }
+      // Reticle lives inside the scaled HUD layer; convert screen pixels to
+      // its local coordinate space or it drifts away from the mouse.
+      if (el) { el.style.left = `${e.clientX / hudUnitRef.current}px`; el.style.top = `${e.clientY / hudUnitRef.current}px` }
     }
     window.addEventListener('mousemove', onMove)
     const id = setInterval(() => {
@@ -301,58 +317,41 @@ export default function HUD() {
   }
 
   return (
-    <div className={`hud-tactical ${highContrast ? 'hud-high-contrast' : ''}`}>
+    <div
+      className={`hud-tactical ${highContrast ? 'hud-high-contrast' : ''}`}
+      style={{ '--hud-scale': hudUnit }}
+    >
       {/* Aim Assist Circle */}
       {aimAssist && gameRef.aimTargetPos && gameRef.camera && (() => {
         const v = gameRef.aimTargetPos.clone().project(gameRef.camera)
         if (v.z <= 0 || v.z > 1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15) return null
-        const x = (v.x * 0.5 + 0.5) * window.innerWidth
-        const y = (-v.y * 0.5 + 0.5) * window.innerHeight
+        const x = (v.x * 0.5 + 0.5) * viewport.w / hudUnit
+        const y = (-v.y * 0.5 + 0.5) * viewport.h / hudUnit
         const distance = Math.max(1, gameRef.aimTargetPos.distanceTo(gameRef.camera.position))
         const fov = THREE.MathUtils.degToRad(gameRef.camera.fov || 60)
         const worldRadius = 3.6 * (gameRef.aimTargetScale || 1)
-        const radius = THREE.MathUtils.clamp((worldRadius * window.innerHeight) / (2 * distance * Math.tan(fov / 2)), 14, 56)
+        const radius = THREE.MathUtils.clamp(
+          (worldRadius * Math.min(viewport.w, viewport.h) / hudUnit) / (2 * distance * Math.tan(fov / 2)),
+          22, 64,
+        )
         const aimColor = locked ? '#F5B942' : crosshairColor
 
-        const styles = {
-          circle: {
-            borderRadius: '50%', borderStyle: locked ? 'solid' : 'dashed', borderWidth: '2px',
-            borderColor: aimColor, opacity: crosshairOpacity, backgroundColor: 'transparent',
-          },
-          brackets: {
-            borderRadius: '0', borderStyle: 'solid', borderWidth: '3px', borderColor: aimColor,
-            opacity: crosshairOpacity, backgroundColor: 'transparent',
-            clipPath: 'polygon(0 0, 18% 0, 18% 100%, 0 100%, 0 0, 0 18%, 100% 18%, 100% 0, 0 0, 100% 0, 100% 82%, 82% 82%, 82% 100%, 100% 100%, 18% 100%, 18% 82%, 0 82%)',
-          },
-          dot: {
-            borderRadius: '50%', borderStyle: 'none', borderWidth: '0', backgroundColor: aimColor,
-            opacity: crosshairOpacity, width: Math.max(8, radius * 0.25) + 'px', height: Math.max(8, radius * 0.25) + 'px',
-            margin: Math.max(0, radius - Math.max(8, radius * 0.25) / 2) + 'px',
-          },
-          cross: {
-            borderRadius: '0', borderStyle: 'solid', borderWidth: '2px', borderColor: aimColor,
-            opacity: crosshairOpacity, backgroundColor: 'transparent',
-            clipPath: 'polygon(50% 0, 50% 30%, 65% 30%, 65% 65%, 50% 65%, 50% 100%, 35% 100%, 35% 65%, 0 65%, 0 30%, 35% 30%, 35% 0)',
-          },
-        }
-        const style = styles[aimAssistStyle] || styles.circle
-        const isDot = aimAssistStyle === 'dot'
-        const containerSize = isDot ? Math.max(8, radius * 0.25) : radius * 2
-
+        // The ring is rendered as SVG so brackets/cross keep all four arms at
+        // any radius and HUD scale, instead of being truncated by a clip-path.
+        const size = aimAssistStyle === 'dot' ? Math.max(10, radius * 0.5) : radius * 2
         return (
           <div
             className={`hud-aim-ring ${locked ? 'locked' : ''}`}
-            style={{ left: x - containerSize / 2, top: y - containerSize / 2, width: containerSize, height: containerSize, ...style }}
+            style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
             aria-hidden="true"
           >
-            {aimAssistStyle === 'circle' && !locked && (
-              <>
-                <span className="hud-aim-tick top" style={{ background: aimColor }} />
-                <span className="hud-aim-tick bottom" style={{ background: aimColor }} />
-                <span className="hud-aim-tick left" style={{ background: aimColor }} />
-                <span className="hud-aim-tick right" style={{ background: aimColor }} />
-              </>
-            )}
+            <AimAssistRenderer
+              style={aimAssistStyle}
+              color={aimColor}
+              opacity={crosshairOpacity}
+              size={size}
+              locked={locked}
+            />
           </div>
         )
       })()}
@@ -589,6 +588,18 @@ export default function HUD() {
 
               <div className="hud-lab-controls">
                 <p className="hud-eyebrow">REticle CONFIGURATION</p>
+                <LabRow label="HUD SCALE">
+                  {HUD_SCALE_STEPS.map((step) => (
+                    <Opt
+                      key={String(step)}
+                      active={hudScale === step}
+                      onClick={() => setHudScale(step)}
+                      label={`HUD scale ${step === 'auto' ? 'automatic' : `${Math.round(step * 100)} percent`}`}
+                    >
+                      {step === 'auto' ? 'AUTO' : `${Math.round(step * 100)}%`}
+                    </Opt>
+                  ))}
+                </LabRow>
                 <LabRow label="STYLE">
                   {CROSSHAIR_STYLES.map((s) => <Opt key={s} active={crosshairStyle === s} onClick={() => setCrosshairStyle(s)} label={`Crosshair style ${s}`}>{s.toUpperCase()}</Opt>)}
                 </LabRow>
@@ -610,19 +621,25 @@ export default function HUD() {
 
                 <div className="hud-lab-toggles">
                   <Toggle label="AIM ASSIST" checked={aimAssist} onChange={() => setAimAssist(!aimAssist)} icon={Target} />
-                  <Toggle
-                    label="AIM STYLE"
-                    checked={aimAssist}
-                    value={aimAssistStyle.toUpperCase()}
-                    icon={Crosshair}
-                    onChange={() => setAimAssistStyle(AIM_STYLES[(AIM_STYLES.indexOf(aimAssistStyle) + 1) % AIM_STYLES.length])}
-                  />
+                  <LabRow label="AIM STYLE">
+                    {AIM_STYLES.map((style) => (
+                      <Opt
+                        key={style}
+                        active={aimAssistStyle === style}
+                        onClick={() => setAimAssistStyle(style)}
+                        label={`Aim assist style ${style}`}
+                      >
+                        {style.toUpperCase()}
+                      </Opt>
+                    ))}
+                  </LabRow>
                 </div>
               </div>
             </div>
 
             <footer className="hud-pause-actions">
               <button type="button" ref={resumeRef} onClick={togglePause} className="hud-cta"><Play className="w-4 h-4" aria-hidden="true" /> RESUME <span className="hud-kbd">ESC</span></button>
+              <button type="button" onClick={retry} className="hud-secondary hud-restart"><RotateCcw className="w-4 h-4" aria-hidden="true" /> RESTART <span className="hud-kbd">R</span></button>
               <button type="button" onClick={goHangar} className="hud-secondary"><Settings className="w-4 h-4" aria-hidden="true" /> RETURN TO HANGAR</button>
             </footer>
           </div>

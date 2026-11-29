@@ -16,6 +16,7 @@ import { GUN_HEAT, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
 import { fireDrainPerSecond } from './fire.js'
 import { rocketCooldown } from './upgradeStats.js'
 import { raidApproachPoint, keepDragonClear } from './dragonRouting.js'
+import { PLANE_KNOCK, setKnockback } from './knockback.js'
 import { staggerDragon } from './dragonBehaviour.js'
 import { firstBuildingHitT } from './projectileOcclusion.js'
 import { audio } from './audio.js'
@@ -511,8 +512,9 @@ export default function Scene() {
           d.health -= 3; d.flash = 1; staggerDragon(d, 1.1); dragonsChanged = true
           _dir.copy(d.pos).sub(gameRef.planePos).normalize()
           d.knockVel = _dir.clone().multiplyScalar(22) // smooth impulse, decays in Dragon loop (no teleport)
-          // Push plane away from dragon (position + heading nudge)
-          gameRef.planePos.addScaledVector(_dir, -6)
+          // Bounce the plane away with the same decaying impulse used for
+          // buildings; the instant 6 m shove used to tunnel into walls.
+          setKnockback(gameRef.knockVel, -_dir.x, 0, -_dir.z, PLANE_KNOCK.speed * 0.85)
           if (gameRef.planeGroup) {
             gameRef.planeGroup.position.copy(gameRef.planePos)
             gameRef.planeGroup.rotation.z += _dir.x * 0.4

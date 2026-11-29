@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from '../store.js'
 import { cityRaidSpawnPoint, raidApproachPoint } from '../game/dragonRouting.js'
+import { gameRef, resetGameRef } from '../game/gameRef.js'
+
+describe('sortie reset', () => {
+  it('starts outside the arena without an out-of-bounds warning', () => {
+    gameRef.approachGrace = false
+    gameRef.outOfBounds = true
+    resetGameRef({ x: 0, y: 175, z: 830, yaw: 0 })
+    expect(gameRef.approachGrace).toBe(true)
+    expect(gameRef.outOfBounds).toBe(false)
+    expect(gameRef.knockVel.length()).toBe(0)
+  })
+})
 
 describe('aircraft purchases', () => {
   beforeEach(() => {
@@ -106,7 +118,7 @@ describe('dragon raid routing', () => {
     )
 
     expect(Math.hypot(point.x, point.z)).toBeGreaterThan(Math.hypot(20, 15) + 25)
-    expect(point.y).toBe(128)
+    expect(point.y).toBe(120)
   })
 
   it('uses square footprints for generated city buildings without a depth field', () => {
@@ -130,6 +142,6 @@ describe('dragon raid routing', () => {
 
     expect(point.x).toBeCloseTo(0)
     expect(point.z).toBeLessThan(0)
-    expect(point.y).toBe(98)
+    expect(point.y).toBe(90)
   })
 })

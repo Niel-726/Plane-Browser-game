@@ -3,6 +3,8 @@ import * as THREE from 'three'
 export const gameRef = {
   planeGroup: null,
   planePos: new THREE.Vector3(0, 160, 320),
+  // Decaying impulse from building and dragon impacts; integrated in Plane.jsx.
+  knockVel: new THREE.Vector3(),
   planeQuaternion: new THREE.Quaternion(),
   forward: new THREE.Vector3(0, 0, -1),
   // Live muzzle sockets registered by the aircraft model. Each is an
@@ -58,6 +60,9 @@ export const gameRef = {
   bossPhase: 1,
   lastBossPhase: 1,
   outOfBounds: false,
+  // Initial spawn is outside the coastline. Suppress the return warning and
+  // arena clamp until the plane has actually entered the combat zone once.
+  approachGrace: true,
   airspeed: 0,
   altitude: 0,
 }
@@ -82,6 +87,7 @@ export function resetGameRef(spawn = null) {
     gameRef.altitude = 1920
     gameRef.airspeed = 135
   }
+  gameRef.knockVel.set(0, 0, 0)
   gameRef.lasers = []
   gameRef.fireballs = []
   gameRef.fireballVersion = 0
@@ -96,6 +102,8 @@ export function resetGameRef(spawn = null) {
   gameRef.overheatMsgT = 0
   gameRef.crashCooldown = 0
   gameRef.collisionCooldown = 0
+  gameRef.outOfBounds = false
+  gameRef.approachGrace = true
   gameRef.timeElapsed = 0
   gameRef.throttle = 0.65
   gameRef.boost = 100

@@ -6,7 +6,8 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { upgradeModelMaterials, useQualityTier } from './quality.js'
-import { raidApproachPoint, avoidCityBuildings, keepDragonClear } from './dragonRouting.js'
+import { raidApproachPoint, avoidCityBuildings, keepDragonClear, wallEscapeDirection } from './dragonRouting.js'
+import { applyKnockback, DRAGON_KNOCK, setKnockback } from './knockback.js'
 import ModelAssetBoundary from './ModelAssetBoundary.jsx'
 import { createFlightRig } from './dragonFlightRig.js'
 import { resolveStagger } from './dragonBehaviour.js'
@@ -205,6 +206,7 @@ const _roll = new THREE.Quaternion()
 const _pitch = new THREE.Quaternion()
 const _turnRotation = new THREE.Quaternion()
 const _separation = new THREE.Vector3()
+const _contact = new THREE.Vector3()
 const _mouthOffset = new THREE.Vector3(0, 1, -3)
 const _mouthPosition = new THREE.Vector3()
 const _fireVelocity = new THREE.Vector3()
@@ -417,13 +419,26 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       }
     }
 
-    _dir.copy(_target).sub(data.pos)
+    // After a wall contact, fly tangentially along the face and climb above
+    // the roof for a short window. An impulse alone made dragons ping-pong
+    // back into the same tower while their heading still pointed at it.
+    const wallActive = data.wallCd > 0 && data.wallNormal
+    if (wallActive) {
+      const escape = wallEscapeDirection(data.wallNormal, data.heading, data.wallTop, data.pos.y)
+      _dir.set(escape.x, escape.y, escape.z)
+    } else {
+      _dir.copy(_target).sub(data.pos)
+    }
     if (_dir.lengthSq() > 0.01) {
       _dir.normalize()
-      // Deflect around BOTH skylines before other steering so dragons approach
-      // the core over rooftops instead of through core or outer towers.
-      const avoid = avoidCityBuildings(data.pos, _dir, data, gameRef.coreCityGrid, gameRef.farCityGrid, clampedDt)
-      if (avoid) _dir.add(avoid).normalize()
+      if (!wallActive) {
+        // Deflect around BOTH skylines before other steering so dragons approach
+        // the core over rooftops instead of through core or outer towers.
+        // Ignore the dragon's own raid target: otherwise the target tower itself
+        // is the tallest "threat" and steering fights the approach waypoint.
+        const avoid = avoidCityBuildings(data.pos, _dir, data, gameRef.coreCityGrid, gameRef.farCityGrid, clampedDt, data.targetBuilding)
+        if (avoid) _dir.add(avoid).normalize()
+      }
       if (data.dodgeTimer > 0 && data.dodgeDir) _dir.addScaledVector(data.dodgeDir, 0.42)
       for (const other of gameRef.dragons) {
         if (other === data) continue
@@ -452,14 +467,38 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       // A staggered dragon visibly falters - it loses some airspeed.
       const staggerMul = data.mode === 'stagger' ? 0.68 : 1
       data.pos.addScaledVector(data.heading, data.speed * 14 * speedMul * diveMul * staggerMul * clampedDt)
-      if (data.knockVel) {
-        data.pos.addScaledVector(data.knockVel, clampedDt)
-        data.knockVel.multiplyScalar(Math.pow(0.001, clampedDt))
-        if (data.knockVel.lengthSq() < 0.01) data.knockVel.set(0, 0, 0)
+    }
+
+    // Knockback and masonry clearance are unconditional: a dragon with no
+    // active waypoint (stagger, dodge settle) still has to bounce off walls.
+    if (!data.knockVel) data.knockVel = new THREE.Vector3()
+    applyKnockback(data.pos, data.knockVel, clampedDt, DRAGON_KNOCK)
+    data.knockCd = Math.max(0, (data.knockCd || 0) - clampedDt)
+    // Hard guarantee after integration; the returned normal becomes a short
+    // decaying impulse so the dragon bounces away instead of sticking to the
+    // wall while its heading slowly catches up.
+    const contact = keepDragonClear(data.pos, gameRef.coreCityGrid, gameRef.farCityGrid)
+    data.wallCd = Math.max(0, (data.wallCd || 0) - clampedDt)
+    if (contact) {
+      if (data.knockCd <= 0) {
+        _contact.set(contact.x, DRAGON_KNOCK.lift, contact.z)
+        setKnockback(data.knockVel, _contact.x, _contact.y, _contact.z, DRAGON_KNOCK.speed)
+        data.knockCd = 0.35
       }
-      // Hard guarantee after integration: a fast dragon that out-turns the
-      // avoidance field gets nudged out of any masonry it has entered.
-      keepDragonClear(data.pos, gameRef.coreCityGrid, gameRef.farCityGrid)
+      // Pick a stable side of the wall so consecutive hits keep sliding the
+      // same way instead of alternating back into the building.
+      if (data.wallCd <= 0) {
+        const normal = { x: contact.x, z: contact.z }
+        const escape = wallEscapeDirection(normal, data.heading, contact.top, data.pos.y)
+        data.wallSide = escape.side
+        data.wallNormal = normal
+        data.wallTop = contact.top
+        data.wallCd = 1.3
+        if (!data.heading) data.heading = new THREE.Vector3()
+        data.heading.set(escape.x, Math.max(0.5, escape.y), escape.z).normalize()
+      }
+    } else if (data.wallCd <= 0) {
+      data.wallNormal = null
     }
     // Broad, deliberate power strokes: flight states change effort, not erratic flap speed.
     const t = MODE_TARGETS[data.mode] || MODE_TARGETS.cruise

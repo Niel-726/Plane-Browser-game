@@ -1,4 +1,4 @@
-import { Component, useEffect, useState } from 'react'
+import { Component, useCallback, useEffect, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import Scene from './game/Scene.jsx'
@@ -12,6 +12,7 @@ import { maxDpr, effectiveDpr, applyToneMapping } from './game/quality.js'
 import { preloadDragonAssets, subscribeDragonAssets } from './game/dragonAssets.js'
 import { setPixelArtTextures } from './game/textures.js'
 import WebGLFallback from './ui/WebGLFallback.jsx'
+import Landing from './ui/Landing.jsx'
 
 // Three.js and the hangar's PlayCanvas preview throw from mount when the
 // browser refuses a WebGL context. Catch it anywhere in the tree so the player
@@ -51,6 +52,10 @@ export default function App() {
   const pixelSize = useGameStore((s) => s.pixelSize)
   const renderDpr = effectiveDpr(quality, pixelArt, pixelSize)
   const [webglAvailable] = useState(probeWebGL)
+  // The landing page is a launch gate, not a game phase: the hangar and the
+  // WebGL scene stay mounted behind it while assets load.
+  const [landingDone, setLandingDone] = useState(false)
+  const enterHangar = useCallback(() => setLandingDone(true), [])
 
   useEffect(() => { audio.setMuted(muted) }, [muted])
   useEffect(() => { setPixelArtTextures(pixelArt) }, [pixelArt])
@@ -81,6 +86,8 @@ export default function App() {
       if (e.code === 'KeyH' && store.phase === 'playing') store.toggleAnalyst()
       if (e.code === 'KeyP' && store.phase === 'playing') store.togglePause()
       if (e.code === 'Escape' && store.phase === 'playing') store.togglePause() // Skyfang: Esc/P pause
+      // R is recenter while flying; while paused it restarts the sortie.
+      if (e.code === 'KeyR' && store.phase === 'playing' && store.paused) store.retry()
       if (e.code === 'F3') { e.preventDefault(); if (store.phase === 'playing') store.toggleDebug() }
       if (e.code === 'KeyT' && store.phase === 'playing') store.dismissTutorial() // T = skip tutorial
     }
@@ -136,6 +143,8 @@ export default function App() {
           {(phase === 'victory' || phase === 'defeat') && <EndOverlay />}
         </main>
       )}
+
+      {!landingDone && <Landing onEnter={enterHangar} />}
     </div>
     </AppBoundary>
   )

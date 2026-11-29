@@ -1,0 +1,10 @@
+# Development / QA-only material. None of this is imported by the Vite build.
+qa/
+docs/
+design/
+design-system/
+prototypes/
+brown/
+production/
+UnityCityDestruction/
+*.md

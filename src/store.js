@@ -9,6 +9,21 @@ const LEGACY_KEY = 'dragonDefenseUnlocked'
 const BACKUP_KEY = 'protectCitySave_backup'
 export const SAVE_VERSION = 2
 
+// HUD sizing: `auto` derives a scale from the viewport so the same corner
+// telemetry stays legible on a 720p laptop, a 1440p desktop and an ultrawide.
+// Explicit steps are offered for players who prefer a denser or larger HUD.
+export const HUD_SCALE_STEPS = ['auto', 0.8, 0.9, 1, 1.1, 1.25, 1.4]
+export function resolveHudScale(setting, width = 1920, height = 1080) {
+  if (setting !== 'auto' && Number.isFinite(Number(setting))) return Number(setting)
+  const byHeight = Math.min(1.35, Math.max(0.75, height / 1080))
+  const byWidth = Math.min(1.3, Math.max(0.8, width / 1600))
+  return Math.round(Math.min(byHeight, byWidth) * 100) / 100
+}
+export function hudScaleLabel(setting, width = 1920, height = 1080) {
+  if (setting === 'auto') return `AUTO ${Math.round(resolveHudScale('auto', width, height) * 100)}%`
+  return `${Math.round(Number(setting) * 100)}%`
+}
+
 // Core v2 fields. Anything else in a save is preserved in `extra` so a future
 // version can still read it after this build rewrites the record.
 const V2_KEYS = new Set([
@@ -201,6 +216,16 @@ export const useGameStore = create((set, get) => {
     // remains the player-adjustable part of the presentation.
     pixelArt: true,
     pixelSize: (() => { try { const n = Number(localStorage.getItem('ddPixelSize')); return [1, 2, 3].includes(n) ? n : 2 } catch { return 2 } })(),
+    // HUD scale is presentation-only (never part of the save). `auto` fits the
+    // HUD to the viewport; explicit values let players override it per monitor.
+    hudScale: (() => {
+      try {
+        const raw = localStorage.getItem('ddHudScale')
+        if (raw === 'auto') return 'auto'
+        const n = Number(raw)
+        return Number.isFinite(n) && n >= 0.75 && n <= 1.5 ? n : 'auto'
+      } catch { return 'auto' }
+    })(),
     // Aim Assist & Crosshair Customization
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
     aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
@@ -233,6 +258,11 @@ export const useGameStore = create((set, get) => {
     setReduceMotion: (v) => { try { localStorage.setItem('ddReduceMotion', v ? '1' : '0') } catch {}; set({ reduceMotion: v }) },
     setMuted: (v) => { try { localStorage.setItem('ddMuted', v ? '1' : '0') } catch {}; set({ muted: v }) },
     setPixelSize: (v) => { const size = [1, 2, 3].includes(v) ? v : 2; try { localStorage.setItem('ddPixelSize', String(size)) } catch {}; set({ pixelSize: size }) },
+    setHudScale: (v) => {
+      const value = v === 'auto' || (Number.isFinite(Number(v)) && Number(v) >= 0.75 && Number(v) <= 1.5) ? v : 'auto'
+      try { localStorage.setItem('ddHudScale', String(value)) } catch {}
+      set({ hudScale: value })
+    },
     // HSL to Hex conversion
     hslToHex: (h, s, l) => {
       const hue = h / 360
