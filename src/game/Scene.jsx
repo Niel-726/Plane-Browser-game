@@ -255,7 +255,9 @@ export default function Scene() {
         maxHealth: hp,
         speed: mission.dragonSpeed * mods.speed * variantSpeed,
         scale: isBoss ? (boss.scale || 3.4) : variantScale,
-        phase: Math.random() * Math.PI * 2,
+        // Wing stroke offset is animation-only; combat phase lives separately
+        // so health-phase changes can never snap the wings mid-stroke.
+        wingOffset: Math.random() * Math.PI * 2,
         flash: 0, isBoss, variant,
         // Only bosses wear the serpent palette; regular dragons keep their
         // per-variant colours (Dragon.jsx falls back to those when unset).
@@ -336,7 +338,7 @@ export default function Scene() {
         }
         const vel = _aimPoint.clone().sub(gunPos).normalize().multiplyScalar(LASER_SPEED)
         const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, vel.clone().normalize())
-        gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, quat, life: 3.5, maxLife: 3.5, damage: perShotDamage, isRocket: false, heat: shotHeat })
+        gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, velSq: vel.lengthSq(), quat, life: 3.5, maxLife: 3.5, damage: perShotDamage, isRocket: false, heat: shotHeat })
       }
       setLasers([...gameRef.lasers])
       audio.laser()
@@ -378,7 +380,7 @@ export default function Scene() {
           const nose = gameRef.planePos.clone().addScaledVector(gameRef.forward, 3 * aircraftScale)
           const vel = _dir.clone().multiplyScalar(95)
           const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, _dir.clone())
-          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, quat, life: 6, maxLife: 6, damage: 5 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
+          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, velSq: vel.lengthSq(), quat, life: 6, maxLife: 6, damage: 5 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
           setLasers([...gameRef.lasers])
           audio.rocket(); audio.lock()
           spawnBurst(nose, '#ff6600', 6)
@@ -575,7 +577,9 @@ export default function Scene() {
     // (Primary city loss is now burning buildings; centre breach still applies)
     // Skipped to avoid double-punish; dragons raid rooftops instead.
 
-    if (dragonsChanged) setDragons(gameRef.dragons)
+    // Copy the array so memoized dragon components see a new reference on
+    // health/spawn changes; no per-frame allocation happens here.
+    if (dragonsChanged) setDragons([...gameRef.dragons])
     if (lasersChanged) setLasers(gameRef.lasers)
 
     const left = mission.endless ? gameRef.dragons.length : (cap - gameRef.spawned) + gameRef.dragons.length
@@ -668,7 +672,7 @@ export default function Scene() {
       <Plane key={mission?.id || 1} />
       {dragons.map((d) => (
         <Suspense key={d.id} fallback={null}>
-          <Dragon data={d} />
+          <Dragon data={d} health={d.health} />
         </Suspense>
       ))}
       {lasers.map((l) => <Laser key={l.id} data={l} />)}

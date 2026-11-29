@@ -1,4 +1,4 @@
-import { Suspense, useRef, useMemo, useLayoutEffect, useEffect } from 'react'
+import { Suspense, memo, useRef, useMemo, useLayoutEffect, useEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import * as THREE from 'three'
@@ -9,7 +9,7 @@ import { upgradeModelMaterials, useQualityTier } from './quality.js'
 import { raidApproachPoint, avoidCityBuildings, keepDragonClear, wallEscapeDirection } from './dragonRouting.js'
 import { applyKnockback, DRAGON_KNOCK, setKnockback } from './knockback.js'
 import ModelAssetBoundary from './ModelAssetBoundary.jsx'
-import { createFlightRig } from './dragonFlightRig.js'
+import { createFlightRig, wingLift } from './dragonFlightRig.js'
 import { resolveStagger } from './dragonBehaviour.js'
 import { advanceFlightPhase } from './flightPhase.js'
 import { useDragonModel, getDragonGltf, DRAGON_MODEL_URLS } from './dragonAssets.js'
@@ -42,6 +42,7 @@ function acquireDragonModel(key, prototype) {
   inUseDragonModels.add(model)
   if (model.parent) model.parent.remove(model)
   model.visible = true
+  restoreDragonPose(model, prototype)
   return model
 }
 
@@ -131,8 +132,33 @@ function prepareDragonPrototype(scene, isGreen) {
     prototype.position.copy(anchorPosition).negate()
   }
 
+  // Remember the bind pose so a recycled clone cannot hand its twisted last
+  // frame to the next dragon as the rig's "rest" pose.
+  const bindPose = new Map()
+  prototype.traverse((o) => {
+    if (o.isBone && o.name && !bindPose.has(o.name)) bindPose.set(o.name, o.quaternion.clone())
+  })
+  prototype.userData.bindPose = bindPose
   preparedDragonCache.set(key, prototype)
   return prototype
+}
+
+function restoreDragonPose(model, prototype) {
+  const bindPose = prototype?.userData?.bindPose
+  if (bindPose) {
+    model.traverse((o) => {
+      if (!o.isBone) return
+      const rest = bindPose.get(o.name)
+      if (rest) o.quaternion.copy(rest)
+    })
+  }
+  model.traverse((o) => {
+    if (!o.isMesh) return
+    const materials = Array.isArray(o.material) ? o.material : [o.material]
+    for (const material of materials) {
+      if (material?.emissive) material.emissiveIntensity = 0.025
+    }
+  })
 }
 
 function LoadedDragon({ data, modelUrl, isGreen }) {
@@ -192,6 +218,14 @@ function LoadedDragon({ data, modelUrl, isGreen }) {
   const modelRef = useRef()
 
   return <AnimatedDragon data={data} model={model} modelRef={modelRef} flightRig={flightRig} />
+}
+
+const smooth01 = (t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u) }
+// Eased in, eased out over the 1.15 s dodge so steering and bank start and end
+// together instead of popping on the first frame.
+function dodgeEnvelope(timer) {
+  const u = 1 - Math.min(1, timer / 1.15)
+  return smooth01(u / 0.18) * smooth01((1 - u) / 0.3)
 }
 
 const _dir = new THREE.Vector3()
@@ -264,7 +298,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
   const group = useRef()
   const modelMaterials = useRef([])
   const modelFlashState = useRef(false)
-  const blend = useRef({ flapSpeed: 2, flapAmp: 0.45, headPitch: 0 })
+  const blend = useRef({ flapSpeed: 2, flapAmp: 0.45, headPitch: 0, speed: 1, bank: 0 })
   const rigAcc = useRef(0)
   const rigWarm = useRef(false)
   const prevDir = useRef(new THREE.Vector3(0, 0, -1))
@@ -294,15 +328,16 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
   useFrame((state, dt) => {
     const g = group.current
     if (!g) return
-    if (useGameStore.getState().paused) return
-    const clampedDt = Math.min(dt, 0.05)
     const store = useGameStore.getState()
+    if (store.paused) return
+    const clampedDt = Math.min(dt, 0.05)
     let speedMul = 1
     if (data.isBoss) {
       const pct = data.health / data.maxHealth
-      data.phase = pct > 0.66 ? 1 : pct > 0.33 ? 2 : 3
-      speedMul = data.phase === 1 ? 1 : data.phase === 2 ? 1.3 : 1.6
-      gameRef.bossPhase = data.phase
+      // Combat phase is kept separate from the immutable wing-stroke offset.
+      data.combatPhase = pct > 0.66 ? 1 : pct > 0.33 ? 2 : 3
+      speedMul = data.combatPhase === 1 ? 1 : data.combatPhase === 2 ? 1.3 : 1.6
+      gameRef.bossPhase = data.combatPhase
     }
 
     // A raid target stays valid while the dragon flinches, so the flinch can
@@ -389,6 +424,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     data.dodgeTimer = Math.max(0, (data.dodgeTimer || 0) - clampedDt)
     if (data.dodgeTimer <= 0) {
       let threat = false
+      let threatX = 0, threatZ = 0
       for (const l of gameRef.lasers) {
         if (l.isRocket) continue
         const dx = data.pos.x - l.pos.x
@@ -396,24 +432,29 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
         const dz = data.pos.z - l.pos.z
         const distanceSq = dx * dx + dy * dy + dz * dz
         if (distanceSq >= 90 * 90) continue
-        const velocitySq = l.vel.lengthSq()
+        const velocitySq = l.velSq || (l.velSq = l.vel.lengthSq())
         const dot = dx * l.vel.x + dy * l.vel.y + dz * l.vel.z
-        if (dot > 0.7 * Math.sqrt(distanceSq * velocitySq)) { threat = true; break }
+        // Squared form: avoid a sqrt per laser per dragon every frame.
+        if (dot > 0 && dot * dot > 0.49 * distanceSq * velocitySq) {
+          threat = true; threatX = dx; threatZ = dz; break
+        }
       }
       const planeDx = gameRef.planePos.x - data.pos.x
       const planeDy = gameRef.planePos.y - data.pos.y
       const planeDz = gameRef.planePos.z - data.pos.z
       const planeDistanceSq = planeDx * planeDx + planeDy * planeDy + planeDz * planeDz
-      if (
-        planeDistanceSq < 110 * 110 &&
-        planeDx * gameRef.forward.x + planeDy * gameRef.forward.y + planeDz * gameRef.forward.z <
-          -0.7 * Math.sqrt(planeDistanceSq)
-      ) threat = true
+      const planeDot = planeDx * gameRef.forward.x + planeDy * gameRef.forward.y + planeDz * gameRef.forward.z
+      if (planeDistanceSq < 110 * 110 && planeDot < 0 && planeDot * planeDot > 0.49 * planeDistanceSq) {
+        threat = true; threatX = planeDx; threatZ = planeDz
+      }
       if (threat) {
         data.dodgeTimer = 1.15
-        data.dodgeRoll = data.id % 2 === 0 ? 1 : -1
         if (!data.dodgeDir) data.dodgeDir = new THREE.Vector3()
-        data.dodgeDir.set(data.heading?.z || 0, 0, -(data.heading?.x || 0))
+        const hx = data.heading?.x || 0, hz = data.heading?.z || 0
+        const bx = hz, bz = -hx
+        // Roll away from the incoming threat rather than by dragon id parity.
+        data.dodgeRoll = (hz * threatX - hx * threatZ) >= 0 ? 1 : -1
+        data.dodgeDir.set(bx, 0, bz)
         if (data.dodgeDir.lengthSq() < 0.01) data.dodgeDir.set(1, 0, 0)
         data.dodgeDir.multiplyScalar(data.dodgeRoll).normalize()
       }
@@ -439,11 +480,14 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
         const avoid = avoidCityBuildings(data.pos, _dir, data, gameRef.coreCityGrid, gameRef.farCityGrid, clampedDt, data.targetBuilding)
         if (avoid) _dir.add(avoid).normalize()
       }
-      if (data.dodgeTimer > 0 && data.dodgeDir) _dir.addScaledVector(data.dodgeDir, 0.42)
+      if (data.dodgeTimer > 0 && data.dodgeDir) {
+        _dir.addScaledVector(data.dodgeDir, 0.42 * dodgeEnvelope(data.dodgeTimer))
+      }
       for (const other of gameRef.dragons) {
         if (other === data) continue
-        const d = data.pos.distanceTo(other.pos)
-        if (d > 0.01 && d < 24) {
+        const dSq = data.pos.distanceToSquared(other.pos)
+        if (dSq > 0.0001 && dSq < 24 * 24) {
+          const d = Math.sqrt(dSq)
           _separation.subVectors(data.pos, other.pos).multiplyScalar((24 - d) / (24 * d) * 0.2)
           _dir.add(_separation)
         }
@@ -463,10 +507,13 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
         _turnRotation.setFromAxisAngle(_turnAxis, Math.min(turnAngle, maxTurn))
         data.heading.applyQuaternion(_turnRotation).normalize()
       }
-      const diveMul = _target.distanceTo(data.pos) < 60 ? 1.5 : 1
-      // A staggered dragon visibly falters - it loses some airspeed.
-      const staggerMul = data.mode === 'stagger' ? 0.68 : 1
-      data.pos.addScaledVector(data.heading, data.speed * 14 * speedMul * diveMul * staggerMul * clampedDt)
+      // Smooth speed instead of a step at 60 m / on hit. The damped state is
+      // persistent so a mode or distance change never reads as a teleport.
+      const distSq = _target.distanceToSquared(data.pos)
+      const diveTarget = THREE.MathUtils.lerp(1, 1.5, THREE.MathUtils.smoothstep(distSq, 45 * 45, 75 * 75))
+      const speedTarget = diveTarget * (data.mode === 'stagger' ? 0.68 : 1)
+      blend.current.speed = THREE.MathUtils.damp(blend.current.speed, speedTarget, 6, clampedDt)
+      data.pos.addScaledVector(data.heading, data.speed * 14 * speedMul * blend.current.speed * clampedDt)
     }
 
     // Knockback and masonry clearance are unconditional: a dragon with no
@@ -513,7 +560,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     const variantRate = data.isBoss ? 0.82 : data.variant === 'drake' ? 0.9 : 1
     const flapRate = b.flapSpeed * GLB_FLAP_SCALE * variantRate
     data.flapPhase = advanceFlightPhase(data.flapPhase, flapRate, clampedDt)
-    const strokePhase = data.flapPhase + data.phase
+    const strokePhase = data.flapPhase + (data.wingOffset ?? 0)
 
     // A climbing dragon raises its nose and a diving one lowers it, so the
     // body follows the flight path instead of only yawing toward it.
@@ -522,7 +569,8 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     const climbPitch = THREE.MathUtils.clamp(climbRate * 0.0022, -0.22, 0.22)
 
     g.position.copy(data.pos)
-    g.position.y += Math.sin(strokePhase) * (data.isBoss ? 0.9 : 0.48)
+    // Same eased lift curve as the wing bones: no more body/wing desync.
+    g.position.y += wingLift(strokePhase, 1) * (data.isBoss ? 0.9 : 0.48)
     const recoil = data.flash > 0 ? Math.sin(data.flash * 12) * data.flash * 0.035 : 0
     g.scale.setScalar((data.scale || 1) * (1 + recoil))
     const heading = data.heading || _dir.set(0, 0, -1)
@@ -531,10 +579,16 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     _orientation.position.copy(g.position)
     _orientation.lookAt(_look)
     const signedTurnRate = _turnVector.crossVectors(prevDir.current, heading).y / Math.max(clampedDt, 0.001)
-    const dodgeBank = data.dodgeTimer > 0 ? (data.dodgeRoll || 1) * Math.min(1, data.dodgeTimer / 0.35) * 0.22 : 0
-    const flapRoll = Math.sin(strokePhase) * 0.018
-    const bank = THREE.MathUtils.clamp(-signedTurnRate * 0.28 + dodgeBank + recoil + flapRoll, -0.48, 0.48)
-    _roll.setFromAxisAngle(_localZ, bank)
+    const dodgeBank = data.dodgeTimer > 0
+      ? (data.dodgeRoll || 1) * dodgeEnvelope(data.dodgeTimer) * 0.22 : 0
+    const flapRoll = wingLift(strokePhase, 1) * 0.018
+    const bankTarget = THREE.MathUtils.clamp(
+      -signedTurnRate * 0.28 + dodgeBank + recoil + flapRoll, -0.48, 0.48,
+    )
+    // Filter the bank target as well as the final quaternion; otherwise turns
+    // and dodges pop even though the orientation itself is slerped.
+    b.bank = THREE.MathUtils.damp(b.bank, bankTarget, 8, clampedDt)
+    _roll.setFromAxisAngle(_localZ, b.bank)
     _pitch.setFromAxisAngle(_localX, b.headPitch * 0.22 + climbPitch)
     _orientation.quaternion.multiply(_roll).multiply(_pitch)
     g.quaternion.slerp(_orientation.quaternion, 1 - Math.exp(-5.5 * clampedDt))
@@ -544,7 +598,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     const fireRateMul = diff === 'Ace' ? 1.6 : diff === 'Rookie' ? 0.5 : 1.0
     const distToPlayer = data.pos.distanceTo(gameRef.planePos)
     if (data.fireTimer <= 0 && distToPlayer < 300) {
-      data.fireTimer = (data.isBoss && data.phase === 3 ? 0.9 : 2.2) / fireRateMul
+      data.fireTimer = (data.isBoss && data.combatPhase === 3 ? 0.9 : 2.2) / fireRateMul
       const vel = _leadPosition.copy(gameRef.planePos).addScaledVector(gameRef.forward, 30)
         .sub(data.pos).normalize().multiplyScalar(55).clone()
       const bc = data.breathColor || BREATH[data.variant] || '#ff6600'
@@ -553,7 +607,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       gameRef.fireballVersion += 1
       // Multi-head types fire extra volleys
       const extraHeads = data.variant === 'zipple' ? 1 : data.variant === 'trihead' ? 2 : 0
-      if ((data.isBoss && data.phase >= 2) || extraHeads) {
+      if ((data.isBoss && data.combatPhase >= 2) || extraHeads) {
         for (let i = 0; i < 2 + extraHeads; i++) {
           const v = vel.clone(); v.x += (Math.random() - 0.5) * 12; v.y += (Math.random() - 0.5) * 8
           gameRef.fireballs.push({ id: gameRef.nextId++, sourceId: data.id, pos: data.pos.clone(), vel: v, life: 6, hostile: true, color: bc, big: true })
@@ -571,9 +625,12 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       // indistinguishable with the pixel-art presentation and halve that cost.
       rigAcc.current += clampedDt
       if (!rigWarm.current || rigAcc.current >= 1 / 30) {
-        rigAcc.current = 0
+        // Keep the remainder instead of discarding it, so bone updates stay
+        // phase-locked to the body bob over long sessions.
+        rigAcc.current -= 1 / 30
+        if (!rigWarm.current) rigAcc.current = 0
         rigWarm.current = true
-        flightRig.update({ time: strokePhase, flapSpeed: 1, flapAmp: b.flapAmp })
+        flightRig.update(strokePhase, b.flapAmp)
       }
     }
     // Gameplay flash feedback on the imported materials.
@@ -798,7 +855,7 @@ function ProceduralDragonMesh({ data, strokePhase = 0, flash = 0 }) {
 const proceduralOverride = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).has('procedural')
 
-export default function Dragon({ data }) {
+function DragonImpl({ data, health }) {
   const fallback = <AnimatedDragon data={data} />
   if (proceduralOverride) return fallback
 
@@ -813,6 +870,14 @@ export default function Dragon({ data }) {
     </ModelAssetBoundary>
   )
 }
+
+// Laser/burst/fireball state changes re-render Scene several times a second.
+// Without this memo every dragon rebuilt its whole subtree on each VFX tick.
+// The primitive `health` keeps the bar live while still skipping unrelated
+// renders.
+export default memo(DragonImpl, (a, b) => (
+  a.data === b.data && a.health === b.health && a.data.variant === b.data.variant
+))
 
 // Dragon GLBs are downloaded and parsed up-front by src/game/dragonAssets.js
 // (preloadDragonAssets), and prepared prototypes are cached after first load

@@ -46,6 +46,19 @@ const _q2 = new THREE.Quaternion()
 const _v = new THREE.Vector3()
 const _v2 = new THREE.Vector3()
 const _v3 = new THREE.Vector3()
+const SIDES = ['L', 'R']
+
+// Shared wing-lift curve. The body bob and the GLB wing bones use the same
+// function, so the torso and wings move as one animal instead of drifting
+// apart at high frame rates.
+export function wingLift(phase, amp = 1) {
+  const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1
+  const down = 0.4
+  const strokeT = cycle < down ? cycle / down : (cycle - down) / (1 - down)
+  const eased = strokeT * strokeT * (3 - 2 * strokeT)
+  const stroke = cycle < down ? eased : 1 - eased
+  return (stroke * 2 - 1) * amp
+}
 
 function collectBones(root) {
   if (root.isSkinnedMesh && root.skeleton) return root.skeleton.bones.slice()
@@ -386,19 +399,19 @@ export function createFlightRig(model, kind) {
     bone.quaternion.copy(rest).multiply(_q2)
   }
 
-  function update({ time = 0, flapSpeed = 2.4, flapAmp = 0.85, tuck = 1 } = {}) {
+  // Accept (phase, amplitude) from the game (zero allocations at 30 Hz) while
+  // keeping the object form used by the animation benchmark.
+  let appliedTuck = -1
+  function update(arg = {}, ampOverride) {
+    const numeric = typeof arg === 'number'
+    const time = numeric ? arg : (arg.time || 0)
+    const flapSpeed = numeric ? 1 : (arg.flapSpeed ?? 2.4)
+    const flapAmp = numeric ? (ampOverride ?? 0.85) : (arg.flapAmp ?? 0.85)
+    const tuck = numeric ? 1 : (arg.tuck ?? 1)
     const t = time * flapSpeed
+    const lift = wingLift(t, flapAmp)
 
-    // Wing stroke: a fast, powerful downstroke (~40% of the cycle) and a
-    // slower recovery, so the wings read as flight rather than a lazy rowing.
-    const cycle = ((t / (Math.PI * 2)) % 1 + 1) % 1
-    const down = 0.4
-    const strokeT = cycle < down ? cycle / down : (cycle - down) / (1 - down)
-    const eased = strokeT * strokeT * (3 - 2 * strokeT)
-    const stroke = cycle < down ? eased : 1 - eased
-    const lift = (stroke * 2 - 1) * flapAmp
-
-    for (const side of ['L', 'R']) {
+    for (const side of SIDES) {
       const w = wings[side]
       if (!w) continue
       // Each side has its own geometry-derived axis, so one sign keeps both
@@ -419,7 +432,8 @@ export function createFlightRig(model, kind) {
 
     // Tuck the limbs into a flight pose (static offset, so the silhouette reads
     // as a gliding dragon instead of one walking on air).
-    if (tuck > 0) {
+    if (tuck !== appliedTuck) {
+      appliedTuck = tuck
       for (const leg of hindLegs) {
         applySwing(leg.hip, leg.hipAxis, leg.hipRest, 1.15 * tuck)
         if (leg.knee) applySwing(leg.knee, leg.kneeAxis, leg.kneeRest, -1.7 * tuck)

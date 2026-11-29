@@ -20,6 +20,7 @@ export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
   grid.cell = cell
   if (!list || !list.length) return grid
   const clearance = 12 // dragon half-width + safety margin
+  let maxTop = 0
   for (const b of list) {
     const hx = (b.w || 10) / 2 + clearance
     const hz = (b.d ?? b.w ?? 10) / 2 + clearance
@@ -33,6 +34,7 @@ export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
     // by shot occlusion, plane collision and camera push-out. Previously these
     // grid entries only had hx/hz/top, so every collision/occlusion test read a
     // height of zero and let the plane fly straight through the outer city.
+    if (top > maxTop) maxTop = top
     const item = {
       x: b.x, z: b.z, hx, hz, top,
       w: b.w ?? 10, d: b.d ?? b.w ?? 10,
@@ -51,6 +53,7 @@ export function buildFarCityGrid(list = [], cell = CITY_GRID_CELL) {
       }
     }
   }
+  grid.maxTop = maxTop
   return grid
 }
 
@@ -64,6 +67,7 @@ const _steer = new THREE.Vector3()
 // raid/exit targets remain intact when the detour ends.
 function findThreat(pos, normDir, grid, cell, ignore = null) {
   if (!grid || !grid.size) return null
+  if (grid.maxTop != null && pos.y >= grid.maxTop + DRAGON_TOP_CLEARANCE) return null
   let threat = null
   for (const look of [30, 70, 110]) {
     _sample.copy(normDir).multiplyScalar(look).add(pos)
@@ -144,6 +148,7 @@ export function keepDragonClear(pos, coreGrid, farGrid) {
     let moved = false
     for (const grid of [farGrid, coreGrid]) {
       if (!grid || !grid.size) continue
+      if (grid.maxTop != null && pos.y >= grid.maxTop + DRAGON_TOP_CLEARANCE) continue
       const key = `${Math.floor(pos.x / grid.cell)},${Math.floor(pos.z / grid.cell)}`
       const bucket = grid.get(key)
       if (!bucket) continue
