@@ -127,14 +127,17 @@ export function buildBuildingGrid(list = [], cell = DEFAULT_CELL) {
   return grid
 }
 
-// Earliest hit across core buildings plus (optionally) the gridded skyline.
-export function firstBuildingHitT(from, to, buildings, padding = 0, grid = null) {
-  let best = Infinity
+// Earliest hit (with the building that produced it) across the destructible
+// core plus, optionally, the gridded skyline. Fireballs need the building so
+// they can ignite the first facade they actually strike.
+export function firstBuildingHit(from, to, buildings, padding = 0, grid = null) {
+  let best = null
+  const consider = (b) => {
+    const t = segmentBuildingHitT(from, to, b, padding)
+    if (t >= 0 && (!best || t < best.t)) best = { b, t }
+  }
   if (buildings && buildings.length) {
-    for (let i = 0; i < buildings.length; i++) {
-      const t = segmentBuildingHitT(from, to, buildings[i], padding)
-      if (t >= 0 && t < best) best = t
-    }
+    for (let i = 0; i < buildings.length; i++) consider(buildings[i])
   }
   if (grid && grid.size) {
     const cell = grid.cell || DEFAULT_CELL
@@ -150,11 +153,16 @@ export function firstBuildingHitT(from, to, buildings, padding = 0, grid = null)
         for (const b of bucket) {
           if (b.__occStamp === stamp) continue
           b.__occStamp = stamp
-          const t = segmentBuildingHitT(from, to, b, padding)
-          if (t >= 0 && t < best) best = t
+          consider(b)
         }
       }
     }
   }
-  return best === Infinity ? -1 : best
+  return best
+}
+
+// Backwards-compatible fraction-only wrapper used by laser occlusion.
+export function firstBuildingHitT(from, to, buildings, padding = 0, grid = null) {
+  const hit = firstBuildingHit(from, to, buildings, padding, grid)
+  return hit ? hit.t : -1
 }

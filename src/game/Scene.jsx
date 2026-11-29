@@ -18,7 +18,7 @@ import { rocketCooldown } from './upgradeStats.js'
 import { raidApproachPoint, keepDragonClear } from './dragonRouting.js'
 import { PLANE_KNOCK, setKnockback } from './knockback.js'
 import { staggerDragon } from './dragonBehaviour.js'
-import { firstBuildingHitT } from './projectileOcclusion.js'
+import { firstBuildingHit, firstBuildingHitT } from './projectileOcclusion.js'
 import { audio } from './audio.js'
 import Weather from './Weather.jsx'
 import SkyDome from './SkyDome.jsx'
@@ -36,6 +36,8 @@ const _ray = new THREE.Vector3()
 const _dir = new THREE.Vector3()
 const _aimPoint = new THREE.Vector3()
 const _impact = new THREE.Vector3()
+const _fireSeg = new THREE.Vector3()
+const _firePoint = new THREE.Vector3()
 const _zAxis = new THREE.Vector3(0, 0, 1)
 const _gunOffset = new THREE.Vector3()
 
@@ -473,11 +475,29 @@ export default function Scene() {
       gameRef.dragons = gameRef.dragons.filter((d) => !deadD.has(d.id)); dragonsChanged = true
     }
 
-    // ---- Big fireballs vs plane AND city buildings (ignite → burn → rubble) ----
+    // ---- Fireballs vs plane AND city buildings (ignite → burn → rubble) ----
     for (const f of gameRef.fireballs) {
       const fr = f.big ? 5 : 3
       if ((gameRef.evadeInvuln || 0) > 0) continue // evade dodge negates fireballs
-      if (f.pos.distanceTo(gameRef.planePos) < fr + 2) {
+      // Sweep the segment travelled this frame. Endpoint-only checks let a
+      // fast fireball skip right through a facade, and raw `h` ignored the
+      // stepped/setback roof published as `blockH`.
+      const from = f.prevPos || f.pos
+      _fireSeg.copy(f.pos).sub(from)
+      const segLenSq = _fireSeg.lengthSq()
+      const buildingHit = firstBuildingHit(from, f.pos, gameRef.buildings, fr * 0.6, gameRef.farGrid)
+
+      // Where the plane lies on that segment, so a wall between it and the
+      // dragon really blocks the shot.
+      let planeT = 1, planeDist = Infinity
+      if (segLenSq > 1e-6) {
+        planeT = THREE.MathUtils.clamp(_firePoint.copy(gameRef.planePos).sub(from).dot(_fireSeg) / segLenSq, 0, 1)
+        planeDist = _firePoint.copy(from).addScaledVector(_fireSeg, planeT).distanceTo(gameRef.planePos)
+      } else {
+        planeDist = from.distanceTo(gameRef.planePos)
+      }
+      const planeFirst = planeDist < fr + 2 && (!buildingHit || buildingHit.t > planeT + 0.02)
+      if (planeFirst) {
         f.life = 0
         spawnBurst(f.pos, '#ff6600', 16)
         const hp = store.planeHealth - 7
@@ -485,17 +505,15 @@ export default function Scene() {
         if (hp <= 0) { store.defeat(); return }
         continue
       }
-      // City destruction: big fireball hitting a building ignites it
-      for (const b of gameRef.buildings) {
-        if (b.rubble || b.burning) continue
-        const half = b.w / 2 + fr
-        if (Math.abs(f.pos.x - b.x) < half && Math.abs(f.pos.z - b.z) < half && f.pos.y < b.h + fr) {
-          f.life = 0
+      if (buildingHit) {
+        f.life = 0
+        _impact.copy(from).lerp(f.pos, buildingHit.t)
+        spawnBurst(_impact, '#ff6600', f.big ? 26 : 10)
+        const b = buildingHit.b
+        if (f.big && b && !b.rubble && !b.burning && gameRef.buildings.includes(b)) {
           b.burning = true; b.burnTimer = 9; b.burnMax = 9
           b.igniterId = f.sourceId || null
-          spawnBurst(f.pos, '#ff6600', 26)
-          spawnBurst(new THREE.Vector3(b.x, b.h + 3, b.z), '#ff8800', 18)
-          break
+          spawnBurst(new THREE.Vector3(b.x, b.blockH + 3, b.z), '#ff8800', 18)
         }
       }
     }

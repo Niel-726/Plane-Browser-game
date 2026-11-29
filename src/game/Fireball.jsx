@@ -27,6 +27,10 @@ export default function Fireball({ data }) {
     if (!g) return
     if (useGameStore.getState().paused) return
     data.life -= dt
+    // Keep the segment travelled this frame so Scene can stop the shot at the
+    // first building instead of testing only its endpoint.
+    if (!data.prevPos) data.prevPos = data.pos.clone()
+    else data.prevPos.copy(data.pos)
     data.pos.addScaledVector(data.vel, dt)
     g.position.copy(data.pos)
     g.quaternion.setFromUnitVectors(_z, _v.copy(data.vel).normalize())
