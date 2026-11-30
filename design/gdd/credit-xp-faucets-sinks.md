@@ -42,8 +42,10 @@ not a vague level number.
 ### Core Rules
 
 1. XP is persisted (`xp`, save v2), non-negative, and never decreases or is spent.
-2. XP is earned 1:1 with combat credits: every `earnCoins(n)` adds the same final
-   amount to both `coins` and `xp`. Mission victory adds a flat +100 XP.
+2. XP is earned 1:1 with combat credits **on a first clear**: every `earnCoins(n)`
+   adds the same final amount to both `coins` and `xp`. A replay of an already
+   cleared campaign mission pays 50% credits and 25% XP instead. Victory adds a
+   flat +100 XP on a first clear only.
 3. Nine ranks with fixed thresholds; each rank grants one or more cumulative
    passive perks. Higher ranks retain every lower perk, and perks sharing a key
    stack additively (`rankPerks()` sums values across attained ranks).
@@ -53,6 +55,10 @@ not a vague level number.
    aircraft cost their listed price. These sinks are unchanged.
 6. Endless mode caps only XP at `ENDLESS_XP_CAP` per sortie; credits stay uncapped
    (existing decay still applies to both payouts before the cap).
+7. The 200-coin bounty belongs only to the single finale boss (`isFinalBoss`).
+   M5/M10 are boss-flagged **swarms**; their escorts pay the standard 25.
+8. Victory pays `100 + 20 × missionId` credits and +100 XP only on a first clear.
+   Repeats pay a flat 20 credits and no XP.
 
 ### States and Transitions
 
@@ -93,9 +99,12 @@ endless XP budget resets on every `startMission`.
 ## Formulas
 
 - `rankIndex = max{ i : xp ≥ RANKS[i].min }`; `rankPerks(xp) = Σ RANKS[0..rankIndex].perks` (numeric keys summed)
-- `basePay = round((isBoss ? 200 : 25) × coinMul × endlessDecay)`
-- `earned = round(basePay × (1 + creditBonus))`
-- Campaign: `xpGain = earned`; Endless: `xpGain = min(earned, max(0, ENDLESS_XP_CAP − runXp))`
+- `basePay = round((isFinalBoss ? 200 : 25) × coinMul × endlessDecay)`
+- `base = round(basePay × (1 + creditBonus))`
+- First clear: `earned = base`, `xpRaw = base`
+- Replay: `earned = round(base × 0.5)`, `xpRaw = round(base × 0.25)`
+- Endless (never a replay): `earned = base`, `xpGain = min(base, max(0, ENDLESS_XP_CAP − runXp))`
+- Campaign: `xpGain = xpRaw`; `runRepeat` derives from `ratings[mission.id]` at launch
 - `rocketCdMax = max(6, (12 − rocketLvl×1.2) × (1 − rocketSpeed))`
 - `gunDamage = ac.gunDamage × (1 + gunLvl×0.3) × (1 + gunBonus)`
 - `planeMax = ac.health + armorLvl×25 + armorBonus`
@@ -107,13 +116,13 @@ endless XP budget resets on every `startMission`.
 
 ### Tuning baseline (from `/balance-check`, 2026-11-25)
 
-Full campaign earns ~8,675 credits on Veteran vs ~41,550 to max every aircraft —
-replay is required by design. XP accrues only from kill payouts (~4,250 credits
-over ~170 kills) plus 100/victory (~1,500), and the PILOT credit bonus raises the
-kill portion ~10% → roughly 5,750–6,200 XP on a first full run. A first campaign
-therefore lands at COMMANDER-to-LEGEND, with LEGEND as the late-campaign milestone;
-SENTINEL through WARDEN are replay/endless goals. The 500-XP endless cap prevents
-skipping that curve in a single run.
+A clean Veteran campaign pays ~8,600–8,900 credits vs ~41,550 to max every
+aircraft — replay is required by design, but at half credits and quarter XP.
+The earlier ~14,370 figure included a leak: all 10 M5 and 20 M10 escorts were
+boss-flagged and paid 200 each; only the M15 finale boss should pay that bounty.
+XP accrues from kills plus 100/first victory; a first run lands around COMMANDER
+to LEGEND. SENTINEL through WARDEN are long-term replay/endless goals — the 500-XP
+endless cap and the 25% replay XP multiplier together prevent skipping that curve.
 
 ---
 
@@ -132,6 +141,10 @@ skipping that curve in a single run.
   zero out city damage.
 - **Endless victory**: `victory()` returns early for endless, so the +100 flat XP
   is not applied there — only the capped per-kill XP.
+- **Replay boundary**: a mission counts as cleared once `ratings[id] ≥ 1`; the
+  replay flag is latched at `startMission`, so it cannot change mid-sortie.
+- **Boss swarms**: M5/M10 escorts look like bosses but pay standard kill credits;
+  only `isFinalBoss` (M15, endless bosses) earns the 200-coin bounty.
 - **Save migration failure**: unchanged behavior — backup key retained, fresh
   profile with a visible notice; rank perks derive from whatever XP survives.
 
@@ -156,6 +169,7 @@ skipping that curve in a single run.
 | Rank thresholds | `RANKS[].min` | 0–20000, strictly increasing | Too low → ranks granted instantly; too high → dead meter |
 | Perk values | `RANKS[].perks` | credit/gun/boost/cool/rocketDamage/drainResist 0–0.5; rocketSpeed 0–0.5; armorBonus 0–50; cityBonus 0–100 | Too high → trivializes combat or economy; drainResist ≥1 would cancel city damage |
 | `ENDLESS_XP_CAP` | `pilotRanks.js` | 200–2000 | 0 → endless grants no XP; very high → one-run LEGEND |
+| `REPEAT_REWARD` | `store.js` | credits 0.25–0.75, xp 0–0.5 | 1/1 → replay-farming cheat; 0/0 → replays feel pointless |
 | Endless decay | `Scene.jsx` (existing) | floor 0.35 | Unchanged by this design |
 
 Do not duplicate the mission/coin tuning knobs from `game-concept.md`; this system

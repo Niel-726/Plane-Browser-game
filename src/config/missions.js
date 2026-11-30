@@ -150,8 +150,8 @@ export const MISSIONS = [
     id: 13, front: 3, frontName: 'Ashen Inferno',
     name: 'Omega Swarm',
     desc: 'The largest dragon swarm ever recorded descends on the megacity. Spray and pray, pilot.',
-    dragonCount: 30, dragonSpeed: 2.7, dragonHealth: 1,
-    cityHealth: 100, timeLimit: 150, reward: 'Nuke Strike',
+    dragonCount: 22, dragonSpeed: 2.7, dragonHealth: 1,
+    cityHealth: 120, timeLimit: 150, reward: 'Nuke Strike',
     mapLayout: 'megacity',
     mapHint: 'Sprawling megacity with ultra-dense supertall clusters and long approach vectors.',
   },
@@ -160,7 +160,7 @@ export const MISSIONS = [
     name: 'Breach Protocol',
     desc: 'City shields are down! Ruins everywhere. A single dragon reaching the core means instant failure.',
     dragonCount: 12, dragonSpeed: 3.0, dragonHealth: 3,
-    cityHealth: 30, timeLimit: 90, reward: 'God Mode Engine',
+    cityHealth: 60, timeLimit: 90, reward: 'God Mode Engine',
     mapLayout: 'breach-ruins',
     mapHint: 'Half the city is already rubble. Chokepoints define the last defensible streets.',
   },
@@ -169,11 +169,21 @@ export const MISSIONS = [
     name: 'The Dragon King',
     desc: 'Defeat the ultimate red Dragon King before it incinerates the last standing citadel.',
     dragonCount: 1, dragonSpeed: 1.8, dragonHealth: 32,
+    // Single-target finale: no spawn pacing to stretch the fight, so the King
+    // needs an explicit HP budget (~50s against a maxed Tempest Mk.II).
+    bossHealth: 4500,
     cityHealth: 100, timeLimit: 180, reward: 'Victory',
     mapLayout: 'dragon-citadel',
     mapHint: 'The Dragon Citadel: a moated fortress with four gate corridors — the King\'s lair.',
   },
 ]
+
+// Endless keeps id 99 for game logic, but carries the chosen campaign map id
+// so the city layout, weather and spawn point follow that map.
+export function mapIdForMission(mission) {
+  const id = Number(mission?.mapId ?? mission?.id)
+  return Number.isFinite(id) && id >= 1 && id <= MISSIONS.length ? Math.floor(id) : 1
+}
 
 // QA/debug handle: lets puppeteer diagnostics start real missions by id.
 if (typeof window !== 'undefined') window.__MISSIONS = MISSIONS

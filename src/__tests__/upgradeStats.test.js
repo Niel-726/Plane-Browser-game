@@ -41,9 +41,9 @@ describe('hangar preview formulas mirror gameplay', () => {
     expect(rocketCooldown(0, 0)).toBe(12)
     expect(rocketCooldown(5, 0)).toBe(6)
     expect(rocketCooldown(0, 750)).toBeCloseTo(10.2)
-    expect(rocketDamage(0, 0)).toBe(5)
-    expect(rocketDamage(5, 0)).toBeCloseTo(12.5)
-    expect(rocketDamage(5, 13000)).toBeCloseTo(14.375)
+    expect(rocketDamage(0, 0)).toBe(12)
+    expect(rocketDamage(5, 0)).toBeCloseTo(30)
+    expect(rocketDamage(5, 13000)).toBeCloseTo(34.5)
   })
 
   it('boost regen matches Plane with the LEGEND perk', () => {

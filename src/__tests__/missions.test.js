@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { MISSIONS, FRONTS } from '../config/missions.js'
+import { MISSIONS, FRONTS, mapIdForMission } from '../config/missions.js'
 import { regionConfig } from '../game/balance.js'
 import { bossForMission, weatherForMission, isBossMission } from '../config/aircraft.js'
 
@@ -7,6 +7,12 @@ describe('mission config integrity', () => {
   it('has 15 missions with sequential ids', () => {
     expect(MISSIONS).toHaveLength(15)
     expect(MISSIONS.map((m) => m.id)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1))
+  })
+
+  it('resolves the map id for campaign and endless missions', () => {
+    expect(mapIdForMission(MISSIONS[4])).toBe(5)
+    expect(mapIdForMission({ id: 99, mapId: 11, endless: true })).toBe(11)
+    expect(mapIdForMission({ id: 99 })).toBe(1)
   })
 
   it('has 3 fronts with 5 missions each', () => {

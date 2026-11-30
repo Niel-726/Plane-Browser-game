@@ -16,11 +16,16 @@ export const gameRef = {
   cityCenter: new THREE.Vector3(0, 0, 0),
   aimTargetId: null,
   aimTargetPos: null,
+  lastLeadLockId: null,
   aimTargetScale: 1,
   keys: { KeyW: false, KeyS: false, KeyA: false, KeyD: false, KeyQ: false, KeyE: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, ShiftLeft: false },
   // Skyfang-style: mouse aim + steer (click once to take control), free reticle
   reticleX: 0,
   reticleY: 0,
+  // Damped pointer NDC, advanced once per frame by Scene.jsx. All aim
+  // consumers read these instead of the raw mouse values above.
+  aimX: 0,
+  aimY: 0,
   mouseControl: false,
   firing: false, // LMB held
   precision: false, // RMB held — precision aim
@@ -110,6 +115,8 @@ export function resetGameRef(spawn = null) {
   gameRef.rocketCd = 0
   gameRef.reticleX = 0
   gameRef.reticleY = 0
+  gameRef.aimX = 0
+  gameRef.aimY = 0
   gameRef.mouseControl = false
   gameRef.firing = false
   gameRef.precision = false
@@ -120,6 +127,7 @@ export function resetGameRef(spawn = null) {
   gameRef.evasiveTime = 0
   gameRef.aimTargetId = null
   gameRef.aimTargetPos = null
+  gameRef.lastLeadLockId = null
   gameRef.aimTargetScale = 1
   gameRef.bossPhase = 1
   gameRef.lastBossPhase = 1

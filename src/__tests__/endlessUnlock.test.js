@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, afterEach, vi } from 'vitest'
-import { isCampaignComplete, loadSave, useGameStore } from '../store.js'
+import { buildEndlessMission, isCampaignComplete, loadSave, useGameStore } from '../store.js'
 import { MISSIONS } from '../config/missions.js'
 
 const KEY = 'protectCitySave_v1'
@@ -112,5 +112,45 @@ describe('victory unlock and endless gating', () => {
     expect(state.phase).toBe('playing')
     expect(state.isEndless).toBe(true)
     expect(state.currentMission.id).toBe(99)
+  })
+})
+
+describe('endless map choice', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', memoryStorage())
+    useGameStore.setState({ phase: 'hangar', endlessUnlocked: true, endlessMapId: MISSIONS.length, currentMission: null })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('builds an endless sortie from a campaign map without changing endless identity', () => {
+    const mission = buildEndlessMission(3)
+    expect(mission.id).toBe(99)
+    expect(mission.endless).toBe(true)
+    expect(mission.mapId).toBe(3)
+    expect(mission.mapLayout).toBe(MISSIONS[2].mapLayout)
+    expect(mission.mapHint).toBe(MISSIONS[2].mapHint)
+    expect(mission.dragonCount).toBe(Infinity)
+  })
+
+  it('falls back to the citadel for an invalid map id', () => {
+    expect(buildEndlessMission(999).mapId).toBe(MISSIONS.length)
+  })
+
+  it('persists the chosen map and clamps invalid ids', () => {
+    useGameStore.getState().setEndlessMapId(7)
+    expect(useGameStore.getState().endlessMapId).toBe(7)
+    expect(localStorage.getItem('ddEndlessMap')).toBe('7')
+    useGameStore.getState().setEndlessMapId(99)
+    expect(useGameStore.getState().endlessMapId).toBe(1)
+  })
+
+  it('starts endless on the saved map, or a one-off map passed to the action', () => {
+    useGameStore.getState().setEndlessMapId(11)
+    useGameStore.getState().startEndless()
+    expect(useGameStore.getState().currentMission.mapId).toBe(11)
+
+    useGameStore.getState().startEndless(6)
+    expect(useGameStore.getState().currentMission.mapId).toBe(6)
+    expect(useGameStore.getState().endlessMapId).toBe(11) // one-off choice does not overwrite preference
   })
 })

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import * as THREE from 'three'
 import { HUD_SCALE_STEPS, hudScaleLabel, resolveHudScale, useGameStore } from '../store.js'
 import { gameRef } from '../game/gameRef.js'
 import { gunHeatState } from '../game/weapons.js'
 import { hudPriorityState } from '../game/hudPriority.js'
+import {
+  RADAR_RANGE, sweepAngleAt, contactIsIlluminated,
+  radarRangeBands, pingRingDelays,
+} from '../game/radarSensor.js'
 import { weatherForMission, bossForMission } from '../config/aircraft.js'
+import { mapIdForMission } from '../config/missions.js'
 import {
   Zap, Shield, Target, AlertTriangle, Radio, Crosshair,
   Flame, MapPin, TriangleAlert, Loader2, RotateCcw,
@@ -12,7 +16,8 @@ import {
   Settings, X, ArrowUpRight, ChevronRight, ChevronLeft,
   Move, Eye, Minimize2, Circle, Maximize2,
 } from 'lucide-react'
-import ReticlePreview, { AimAssistRenderer, CrosshairRenderer } from './ReticlePreview.jsx'
+import ReticlePreview, { CrosshairRenderer } from './ReticlePreview.jsx'
+import LeadIndicatorOverlay from './LeadIndicatorOverlay.jsx'
 
 function fmt(s) {
   const v = Math.max(0, Math.ceil(s || 0))
@@ -35,24 +40,33 @@ function SegMeter({ value, max = 100, tone = 'cyan', label }) {
   )
 }
 
-// Radar Component — logic unchanged, restyled as an aviation scope.
+// Radar Component — aviation scope with a sensor sweep and range bands.
 function Radar() {
   const [, setTick] = useState(0)
+  const reduceMotion = useGameStore((s) => s.reduceMotion)
+  const sweepRef = useRef(null)
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 160)
     return () => clearInterval(id)
   }, [])
-  const SIZE = 128, CENTER = SIZE / 2, RADIUS = CENTER - 12, RANGE = 650
+  const SIZE = 128, CENTER = SIZE / 2, RADIUS = CENTER - 12
+  const bands = radarRangeBands(RADAR_RANGE)
+  // Read the CSS animation's own local time so the visible beam and the JS
+  // contact-illumination test can never drift apart. No animation (reduced
+  // motion) simply means no illumination pulse.
+  const sweepTime = sweepRef.current?.getAnimations?.()[0]?.effect?.getComputedTiming?.().localTime
+  const sweepAngle = sweepTime == null ? null : sweepAngleAt(sweepTime)
+  const lit = (p) => sweepAngle !== null && !reduceMotion && contactIsIlluminated(sweepAngle, p.angle)
   const heading = Math.atan2(gameRef.forward.x, -gameRef.forward.z) * 180 / Math.PI
   const toRadar = (pos) => {
     const dx = pos.x - gameRef.planePos.x, dz = pos.z - gameRef.planePos.z
     const distance = Math.hypot(dx, dz)
-    const scale = Math.min(distance, RANGE) / RANGE
+    const scale = Math.min(distance, RADAR_RANGE) / RADAR_RANGE
     return {
       x: CENTER + (dx / (distance || 1)) * RADIUS * scale,
       y: CENTER + (dz / (distance || 1)) * RADIUS * scale,
       distance,
-      outside: distance > RANGE,
+      outside: distance > RADAR_RANGE,
       angle: Math.atan2(dx, -dz) * 180 / Math.PI,
     }
   }
@@ -72,23 +86,40 @@ function Radar() {
   const nearestHostile = radarItems.filter((i) => i.hostile).sort((a, b) => a.distance - b.distance)[0]
 
   return (
-    <div className="hud-radar" role="img" aria-label={`Radar showing ${radarItems.length} contacts within ${RANGE}m`}>
+    <div className={`hud-radar ${reduceMotion ? 'hud-radar-static' : ''}`} role="img" aria-label={`Radar showing ${radarItems.length} contacts within ${RADAR_RANGE}m`}>
       <div className="hud-radar-head hud-bevel">
         <span><Radio className="w-3 h-3" aria-hidden="true" /> RADAR</span>
-        <span className="hud-mono">N-UP · {RANGE}m</span>
+        <span className="hud-mono">N-UP · {RADAR_RANGE}m</span>
       </div>
       <div className="hud-radar-scope" style={{ width: SIZE, height: SIZE }}>
-        <div className="hud-radar-ring" style={{ inset: CENTER - RADIUS * 0.66 }} />
-        <div className="hud-radar-ring" style={{ inset: CENTER - RADIUS * 0.33 }} />
+        {/* Always mounted: hiding via CSS keeps the animation running. */}
+        <div ref={sweepRef} className="radar-sweep" aria-hidden="true" />
+        {pingRingDelays().map((delay, i) => (
+          <div key={i} className="radar-ping" style={{ animationDelay: `${delay}ms` }} aria-hidden="true" />
+        ))}
+        {bands.slice(0, -1).map((band) => (
+          <div key={band.meters} className="hud-radar-ring" style={{ inset: CENTER - RADIUS * band.fraction }} />
+        ))}
         <div className="hud-radar-axis" style={{ left: CENTER }} />
         <div className="hud-radar-axis" style={{ top: CENTER, width: '100%', height: 1 }} />
         <span className="hud-cardinal hud-cardinal-n">N</span>
         <span className="hud-cardinal hud-cardinal-e">E</span>
         <span className="hud-cardinal hud-cardinal-s">S</span>
         <span className="hud-cardinal hud-cardinal-w">W</span>
+        {bands.slice(0, -1).map((band) => (
+          <span
+            key={band.meters}
+            className="hud-radar-band-label hud-mono"
+            style={{ left: CENTER + 4, top: CENTER - RADIUS * band.fraction - 6 }}
+          >{band.meters}m</span>
+        ))}
 
         {cityP && (
-          <div className="hud-contact-city" style={{ left: cityP.x - 6, top: cityP.y - 6 }} aria-label={`City core · ${Math.round(cityP.distance)} m`} />
+          <div
+            className={`hud-contact-city ${lit(cityP) ? 'hud-contact-illuminated' : ''}`}
+            style={{ left: cityP.x - 6, top: cityP.y - 6 }}
+            aria-label={`City core · ${Math.round(cityP.distance)} m`}
+          />
         )}
 
         {gameRef.dragons.map((d) => {
@@ -97,7 +128,7 @@ function Radar() {
           return (
             <div
               key={d.id}
-              className={`hud-contact-hostile ${d.isBoss ? 'boss' : ''}`}
+              className={`hud-contact-hostile ${d.isBoss ? 'boss' : ''} ${lit(p) ? 'hud-contact-illuminated' : ''}`}
               style={{
                 left: p.x - size / 2, top: p.y - size / 2, width: size, height: size,
                 clipPath: p.outside ? 'polygon(50% 0, 100% 100%, 0 100%)' : 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)',
@@ -110,17 +141,24 @@ function Radar() {
 
         {gameRef.buildings.filter((b) => b.burning).map((b) => {
           const p = toRadar({ x: b.x, z: b.z })
-          return <div key={b.id} className="hud-contact-fire" style={{ left: p.x - 5, top: p.y - 5 }} aria-label={`Burning building · ${Math.round(p.distance)} m`} />
+          return (
+            <div
+              key={b.id}
+              className={`hud-contact-fire ${lit(p) ? 'hud-contact-illuminated' : ''}`}
+              style={{ left: p.x - 5, top: p.y - 5 }}
+              aria-label={`Burning building · ${Math.round(p.distance)} m`}
+            />
+          )
         })}
 
         <div className="hud-contact-self" style={{ transform: `translate(-50%, -50%) rotate(${heading}deg)` }} aria-label="Your aircraft · nose points in your heading" />
       </div>
 
       <div className="hud-radar-legend" role="list" aria-label="Radar contacts">
-        <span role="listitem"><Crosshair className="w-3 h-3" aria-hidden="true" /> YOU</span>
-        <span role="listitem" className="hostile"><Target className="w-3 h-3" aria-hidden="true" /> HOSTILE</span>
-        <span role="listitem" className="city"><MapPin className="w-3 h-3" aria-hidden="true" /> CITY</span>
-        <span role="listitem" className="fire"><Flame className="w-3 h-3" aria-hidden="true" /> FIRE</span>
+        <span role="listitem"><i className="hud-legend-swatch self" aria-hidden="true" /> YOU</span>
+        <span role="listitem" className="hostile"><i className="hud-legend-swatch hostile" aria-hidden="true" /> HOSTILE</span>
+        <span role="listitem" className="city"><i className="hud-legend-swatch city" aria-hidden="true" /> CITY</span>
+        <span role="listitem" className="fire"><i className="hud-legend-swatch fire" aria-hidden="true" /> FIRE</span>
       </div>
 
       {(nearestHostile || cityP) && (
@@ -268,13 +306,32 @@ export default function HUD() {
   }, [])
 
   useEffect(() => {
-    const onMove = (e) => {
+    // The reticle reads the damped aim point that the guns also fire along,
+    // on rAF, positioned with a composited transform. Writing left/top from
+    // raw mousemove inside the scaled HUD layer caused layout rounding and
+    // uneven sub-pixel steps — the visible "shaking".
+    let raf = 0
+    let lastX = NaN
+    let lastY = NaN
+    let lastUnit = NaN
+    const applyReticle = () => {
       const el = reticleRef.current
-      // Reticle lives inside the scaled HUD layer; convert screen pixels to
-      // its local coordinate space or it drifts away from the mouse.
-      if (el) { el.style.left = `${e.clientX / hudUnitRef.current}px`; el.style.top = `${e.clientY / hudUnitRef.current}px` }
+      if (!el) return
+      const unit = hudUnitRef.current || 1
+      const x = ((gameRef.aimX || 0) * 0.5 + 0.5) * window.innerWidth
+      const y = (-(gameRef.aimY || 0) * 0.5 + 0.5) * window.innerHeight
+      const localX = x / unit
+      const localY = y / unit
+      // Ignore sub-pixel mouse quantisation; real movement updates instantly.
+      const deadband = 0.5 / unit
+      if (unit === lastUnit && Math.abs(localX - lastX) <= deadband && Math.abs(localY - lastY) <= deadband) return
+      lastX = localX
+      lastY = localY
+      lastUnit = unit
+      el.style.transform = `translate3d(${localX}px, ${localY}px, 0) translate(-50%, -50%)`
     }
-    window.addEventListener('mousemove', onMove)
+    const loop = () => { raf = requestAnimationFrame(loop); applyReticle() }
+    raf = requestAnimationFrame(loop)
     const id = setInterval(() => {
       setTick((t) => t + 1)
       if (gameRef.bossPhase !== gameRef.lastBossFlashPhase) {
@@ -282,7 +339,7 @@ export default function HUD() {
         setBossFlash(1)
       }
     }, 250)
-    return () => { window.removeEventListener('mousemove', onMove); clearInterval(id) }
+    return () => { cancelAnimationFrame(raf); clearInterval(id) }
   }, [])
 
   useEffect(() => {
@@ -317,47 +374,16 @@ export default function HUD() {
   }
 
   return (
-    <div
-      className={`hud-tactical ${highContrast ? 'hud-high-contrast' : ''}`}
-      style={{ '--hud-scale': hudUnit }}
-    >
-      {/* Aim Assist Circle */}
-      {aimAssist && gameRef.aimTargetPos && gameRef.camera && (() => {
-        const v = gameRef.aimTargetPos.clone().project(gameRef.camera)
-        if (v.z <= 0 || v.z > 1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15) return null
-        const x = (v.x * 0.5 + 0.5) * viewport.w / hudUnit
-        const y = (-v.y * 0.5 + 0.5) * viewport.h / hudUnit
-        const distance = Math.max(1, gameRef.aimTargetPos.distanceTo(gameRef.camera.position))
-        const fov = THREE.MathUtils.degToRad(gameRef.camera.fov || 60)
-        const worldRadius = 3.6 * (gameRef.aimTargetScale || 1)
-        const radius = THREE.MathUtils.clamp(
-          (worldRadius * Math.min(viewport.w, viewport.h) / hudUnit) / (2 * distance * Math.tan(fov / 2)),
-          22, 64,
-        )
-        const aimColor = locked ? '#F5B942' : crosshairColor
-
-        // The ring is rendered as SVG so brackets/cross keep all four arms at
-        // any radius and HUD scale, instead of being truncated by a clip-path.
-        const size = aimAssistStyle === 'dot' ? Math.max(10, radius * 0.5) : radius * 2
-        return (
-          <div
-            className={`hud-aim-ring ${locked ? 'locked' : ''}`}
-            style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
-            aria-hidden="true"
-          >
-            <AimAssistRenderer
-              style={aimAssistStyle}
-              color={aimColor}
-              opacity={crosshairOpacity}
-              size={size}
-              locked={locked}
-            />
-          </div>
-        )
-      })()}
-
+    <>
+      {/* Predictive lead HUD lives outside the scaled HUD layer so its screen
+          coordinates match the mouse reticle exactly. */}
+      {aimAssist && <LeadIndicatorOverlay style={aimAssistStyle} color={crosshairColor} opacity={crosshairOpacity} />}
+      <div
+        className={`hud-tactical ${highContrast ? 'hud-high-contrast' : ''}`}
+        style={{ '--hud-scale': hudUnit }}
+      >
       {/* Reticle / Crosshair */}
-      <div ref={reticleRef} className="hud-reticle" style={{ left: -100, top: -100 }}>
+      <div ref={reticleRef} className="hud-reticle">
         <CrosshairRenderer style={crosshairStyle} color={crosshairColor} size={crosshairSize} gap={crosshairGap} opacity={crosshairOpacity} />
       </div>
 
@@ -393,7 +419,7 @@ export default function HUD() {
           <div className="hud-mission-badge">
             {isEndless ? <><Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> ENDLESS</> : <>MISSION {mission.id}/15</>}
             <span className="hud-badge-sep">·</span>
-            <span className="hud-weather">{weatherForMission(mission.id).label}</span>
+            <span className="hud-weather">{weatherForMission(mapIdForMission(mission)).label}</span>
           </div>
           <h2 className="hud-mission-title">
             {mission.name}{boss && <> <span className="hud-dash">—</span> <Target className="w-3.5 h-3.5" aria-hidden="true" /> {boss.name}</>}
@@ -477,8 +503,8 @@ export default function HUD() {
         </div>
       </div>
 
-      {/* ── BOTTOM LEFT — RADAR ── */}
-      <div className="hud-corner hud-bottom-left"><Radar /></div>
+      {/* ── BOTTOM LEFT — RADAR (tier 2) ── */}
+      <div className={`hud-corner hud-bottom-left ${dimTier2 ? 'hud-dim' : ''}`}><Radar /></div>
 
       {/* Screen Flashes */}
       {gameRef.crashFlash > 0 && <div className="hud-flash" style={{ boxShadow: 'inset 0 0 120px rgba(255,0,0,0.7)', opacity: gameRef.crashFlash }} />}
@@ -557,30 +583,11 @@ export default function HUD() {
                     <button
                       key={preset}
                       type="button"
-                      className={crosshairColor === preset ? 'active' : ''}
+                      className={crosshairColor?.toUpperCase() === preset ? 'active' : ''}
                       style={{ background: preset }}
-                      onClick={() => {
-                        const hex = preset.replace('#', '')
-                        const r = parseInt(hex.slice(0, 2), 16) / 255
-                        const g = parseInt(hex.slice(2, 4), 16) / 255
-                        const b = parseInt(hex.slice(4, 6), 16) / 255
-                        const max = Math.max(r, g, b), min = Math.min(r, g, b)
-                        let h = 0, s = 0
-                        const l = (max + min) / 2
-                        if (max !== min) {
-                          const d = max - min
-                          s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-                          if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
-                          else if (max === g) h = (b - r) / d + 2
-                          else h = (r - g) / d + 4
-                          h *= 60
-                        }
-                        setCrosshairColorH(Math.round(h))
-                        setCrosshairColorS(Math.round(s * 100))
-                        setCrosshairColorL(Math.round(l * 100))
-                      }}
+                      onClick={() => setCrosshairColor(preset)}
                       aria-label={`Preset: ${preset}`}
-                      aria-pressed={crosshairColor === preset}
+                      aria-pressed={crosshairColor?.toUpperCase() === preset}
                     />
                   ))}
                 </div>
@@ -645,6 +652,7 @@ export default function HUD() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   )
 }

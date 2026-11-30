@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGameStore } from '../store.js'
+import { MISSIONS } from '../config/missions.js'
 import { cityRaidSpawnPoint, raidApproachPoint } from '../game/dragonRouting.js'
 import { gameRef, resetGameRef } from '../game/gameRef.js'
 
@@ -11,6 +12,14 @@ describe('sortie reset', () => {
     expect(gameRef.approachGrace).toBe(true)
     expect(gameRef.outOfBounds).toBe(false)
     expect(gameRef.knockVel.length()).toBe(0)
+  })
+
+  it('clears stale zone flags before the HUD first renders', () => {
+    gameRef.outOfBounds = true
+    gameRef.approachGrace = false
+    useGameStore.getState().startMission(MISSIONS[0])
+    expect(gameRef.outOfBounds).toBe(false)
+    expect(gameRef.approachGrace).toBe(true)
   })
 })
 

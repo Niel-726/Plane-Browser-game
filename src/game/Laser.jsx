@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Billboard } from '@react-three/drei'
 import * as THREE from 'three'
 import { gameRef } from './gameRef.js'
-import { tracerTint } from './weapons.js'
+import { tracerTint, ROCKET_SPEED } from './weapons.js'
 import { glowSpriteTexture } from './textures.js'
 import { useGameStore } from '../store.js'
 
@@ -38,7 +38,7 @@ export default function Laser({ data }) {
     if (data.isRocket && data.targetId) {
       const target = gameRef.dragons.find((d) => d.id === data.targetId)
       if (target) {
-        _steer.copy(target.pos).sub(data.pos).normalize().multiplyScalar(95)
+        _steer.copy(target.pos).sub(data.pos).normalize().multiplyScalar(ROCKET_SPEED)
         data.vel.lerp(_steer, 1 - Math.pow(0.02, dt))
         data.quat.setFromUnitVectors(_z, data.vel.clone().normalize())
       }

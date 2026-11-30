@@ -8,11 +8,14 @@ import Laser from './Laser.jsx'
 import Fireball from './Fireball.jsx'
 import ParticleBurst from './ParticleBurst.jsx'
 import { gameRef, resetGameRef } from './gameRef.js'
+import { advanceAim } from './aimSmoothing.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT, difficultyMods, bossForMission, weatherForMission } from '../config/aircraft.js'
+import { mapIdForMission } from '../config/missions.js'
 import { rankPerks } from '../config/pilotRanks.js'
-import { calcDragonHp, mapConfig } from './balance.js'
-import { GUN_HEAT, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
+import { calcDragonHp, mapConfig, dragonHitRadius, dragonDamageMultiplier, killPayout } from './balance.js'
+import { GUN_HEAT, LASER_SPEED, ROCKET_SPEED, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
+import { leadIndicator } from '../systems/LeadIndicatorSystem.js'
 import { fireDrainPerSecond } from './fire.js'
 import { rocketCooldown } from './upgradeStats.js'
 import { raidApproachPoint, keepDragonClear } from './dragonRouting.js'
@@ -31,9 +34,12 @@ import { RadialBlur, WarmGrade } from './FlightGrade.jsx'
 import { BlendFunction } from 'postprocessing'
 import { skyEnvironmentTexture } from './textures.js'
 
-const LASER_SPEED = 280
 const _ray = new THREE.Vector3()
 const _dir = new THREE.Vector3()
+const _bulletDir = new THREE.Vector3()
+const _leadMuzzle = new THREE.Vector3()
+const _leadDelta = new THREE.Vector3()
+const _leadShooter = { position: new THREE.Vector3(), velocity: new THREE.Vector3() }
 const _aimPoint = new THREE.Vector3()
 const _impact = new THREE.Vector3()
 const _fireSeg = new THREE.Vector3()
@@ -77,6 +83,7 @@ export default function Scene() {
   const phase = useGameStore((s) => s.phase)
   const paused = useGameStore((s) => s.paused)
   const mission = useGameStore((s) => s.currentMission)
+  const mapId = mapIdForMission(mission)
   const isEndless = useGameStore((s) => s.isEndless)
   const runId = useGameStore((s) => s.runId)
   const pixelArt = useGameStore((s) => s.pixelArt)
@@ -92,13 +99,18 @@ export default function Scene() {
   const lastSecond = useRef(-1)
   const lastFireballVersion = useRef(0)
   const cityDrainAcc = useRef(0)
+  // Drop target states when the sortie ends (return to hangar/menu).
+  useEffect(() => () => leadIndicator.clear(), [])
+  useEffect(() => {
+    if (phase !== 'playing') leadIndicator.clear()
+  }, [phase])
   const lastCity = useRef(100)
   const lastPlane = useRef(100)
 
   useEffect(() => {
     // The map places the city on a different side of the island every mission,
     // so the player entry point (and the arena centre) follow the mission.
-    const map = mapConfig(mission?.id || 1)
+    const map = mapConfig(mapIdForMission(mission))
     gameRef.cityCenter.set(map.city.x, 0, map.city.z)
     resetGameRef(map.spawn)
     setLasers([]); setDragons([]); setBursts([]); setFireballs([])
@@ -111,7 +123,7 @@ export default function Scene() {
     // runs AFTER the child's effect (React flushes child effects first), so
     // clearing the lists here would wipe the freshly-built city - leaving the
     // dragons with no raid targets and the city unattackable.
-  }, [runId, mission?.id])
+  }, [runId, mission?.id, mission?.mapId])
 
   const spawnBurst = (origin, color = '#ff6600', count = 16) => {
     const id = gameRef.nextId++
@@ -119,6 +131,11 @@ export default function Scene() {
   }
 
   useFrame((state, dt) => {
+    const clamped = Math.min(dt, 0.05)
+    // Track the pointer in menus and pause too. Gating the filter to gameplay
+    // froze the crosshair while paused and made it glide from a stale point
+    // on resume.
+    advanceAim(gameRef, gameRef.reticleX, gameRef.reticleY, clamped)
     // Phase 0 audit: publish renderer stats for F3 overlay (throttled)
     gameRef._statsTick = (gameRef._statsTick || 0) + dt
     if (gameRef._statsTick > 0.5) {
@@ -126,7 +143,6 @@ export default function Scene() {
       gameRef.rendererInfo = { calls: state.gl.info.render.calls, tris: state.gl.info.render.triangles, geoms: state.gl.info.memory.geometries, tex: state.gl.info.memory.textures }
     }
     if (phase !== 'playing' || paused || !mission) return
-    const clamped = Math.min(dt, 0.05)
     gameRef.timeElapsed += clamped
     gameRef.fireCooldown -= clamped
     gameRef.rocketCd -= clamped
@@ -223,6 +239,7 @@ export default function Scene() {
       // before a theme is defined), so never read bossTheme properties
       // unguarded - fall back to a default serpent palette instead.
       const isBoss = !!bossTheme || mission.id === 15 || (mission.endless && gameRef.spawned > 0 && gameRef.spawned % 15 === 0)
+      const isFinalBoss = mission.id === 15
       const boss = bossTheme || DEFAULT_BOSS_THEME
       const endlessHpMul = mission.endless ? 1 + Math.floor(timeAcc.current / 60) * 0.3 : 1
       // Enemy variants: wyvern (fast/small), drake (armored/tanky), dragon (standard), serpent (boss)
@@ -242,9 +259,12 @@ export default function Scene() {
       const variantScale = { wyvern: 2.8, drake: 3.1, nightfury: 2.2, zipple: 2.6, trihead: 2.9, nadder: 2.3, gronckle: 3.3, nightmare: 2.7 }[variant] || 2.4 + Math.random() * 0.6
       const variantSpeed = { wyvern: 1.15, drake: 0.75, nightfury: 1.5, zipple: 0.95, trihead: 0.9, nadder: 1.1, gronckle: 0.65, nightmare: 1.05 }[variant] || 1
       const hp = calcDragonHp({ mission, variant, isBoss, healthMul: mods.health, endlessMul: endlessHpMul })
+      // Bosses spawn at their own altitude; init the lead tracker from the
+      // actual position so frame one does not report a huge false velocity.
+      const initialPos = new THREE.Vector3(spawnPosition.x, isBoss ? 130 : spawnPosition.y, spawnPosition.z)
       const dragon = {
         id: gameRef.nextId++,
-        pos: new THREE.Vector3(spawnPosition.x, isBoss ? 130 : spawnPosition.y, spawnPosition.z),
+        pos: initialPos,
         heading: initialHeading,
         waypoint: raidTarget,
         mode: 'cruise',
@@ -254,11 +274,15 @@ export default function Scene() {
         health: hp,
         maxHealth: hp,
         speed: mission.dragonSpeed * mods.speed * variantSpeed,
+        // True per-frame velocity is measured from position deltas; heading×speed
+        // is not the real displacement (wing blend + combat-phase multipliers).
+        leadVel: new THREE.Vector3(),
+        leadPrev: initialPos.clone(),
         scale: isBoss ? (boss.scale || 3.4) : variantScale,
         // Wing stroke offset is animation-only; combat phase lives separately
         // so health-phase changes can never snap the wings mid-stroke.
         wingOffset: Math.random() * Math.PI * 2,
-        flash: 0, isBoss, variant,
+        flash: 0, isBoss, isFinalBoss, variant,
         // Only bosses wear the serpent palette; regular dragons keep their
         // per-variant colours (Dragon.jsx falls back to those when unset).
         bodyColor: isBoss ? boss.body : undefined,
@@ -272,30 +296,47 @@ export default function Scene() {
       store.setDragonsLeft(mission.endless ? gameRef.dragons.length : (cap - gameRef.spawned) + gameRef.dragons.length)
     }
 
-    // ---- Aim assist: find dragon nearest to reticle ray (small circle follows it) ----
+    // ---- Predictive lead system: ballistic intercept + lock-on state ----
     gameRef.camera = state.camera
-    _ray.set(state.pointer.x, state.pointer.y, 0.5).unproject(state.camera)
-    _dir.copy(_ray).sub(state.camera.position).normalize()
-    let assistTarget = null, assistDistSq = Infinity
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1920
+    const height = typeof window !== 'undefined' ? window.innerHeight : 1080
+    leadIndicator.setViewport(width, height)
+    leadIndicator.setCrosshair(
+      ((gameRef.aimX || 0) * 0.5 + 0.5) * width,
+      (-(gameRef.aimY || 0) * 0.5 + 0.5) * height,
+    )
+    leadIndicator.setEnabled(!!store.aimAssist && !store.paused)
+    // Measure the real displacement each dragon achieved this frame. Using
+    // heading×speed underestimates travel by ~14×, which put the lead circle
+    // almost on top of the target instead of ahead of it.
+    const step = Math.max(clamped, 1e-4)
+    // Raw frame deltas inherit waypoint switches, knockback and wall clamps,
+    // which kicked the lead circle. Clamp impossible spikes, then blend.
+    const velAlpha = 1 - Math.exp(-12 * step)
     for (const d of gameRef.dragons) {
-      _ray.copy(d.pos).sub(state.camera.position)
-      const along = _ray.dot(_dir)
-      if (along < 10 || along > 700) continue
-      // Scratch vector + squared distance: no per-dragon clone or sqrt.
-      _impact.copy(state.camera.position).addScaledVector(_dir, along)
-      const distSq = _impact.distanceToSquared(d.pos)
-      // Widen selection cone with distance so far dragons remain targetable/visible in the assist ring.
-      const assistRadius = 8 * (d.scale || 1) * Math.max(1, along / 180) * (mods.gunRadius || 1)
-      if (distSq >= assistRadius * assistRadius || distSq >= assistDistSq) continue
-      // Occlusion is the expensive test (full city scan) — only pay it for a
-      // candidate that already passed the cheap distance/cone checks.
-      if (firstBuildingHitT(state.camera.position, d.pos, gameRef.buildings, 0, gameRef.farGrid) >= 0) continue
-      assistDistSq = distSq
-      assistTarget = d
+      if (!d.leadVel) { d.leadVel = new THREE.Vector3(); d.leadPrev = d.pos.clone() }
+      _leadDelta.copy(d.pos).sub(d.leadPrev).divideScalar(step)
+      const maxVel = Math.max(200, (d.speed || 10) * 30)
+      if (_leadDelta.lengthSq() > maxVel * maxVel) _leadDelta.setLength(maxVel)
+      d.leadVel.lerp(_leadDelta, velAlpha)
+      d.leadPrev.copy(d.pos)
     }
-    gameRef.aimTargetId = assistTarget ? assistTarget.id : null
-    gameRef.aimTargetPos = assistTarget ? assistTarget.pos : null
-    gameRef.aimTargetScale = assistTarget?.scale || 1
+    // Bullets leave the gun muzzles (first socket when available), not the
+    // fuselage centre — use that same origin for the intercept solution.
+    const muzzle = gameRef.gunMuzzles?.find(Boolean)
+    if (muzzle) muzzle.getWorldPosition(_leadMuzzle)
+    else _leadMuzzle.copy(gameRef.planePos)
+    _leadShooter.position.copy(_leadMuzzle)
+    // Bullets in this game do not inherit airspeed; keep velocity at zero.
+    _leadShooter.velocity.set(0, 0, 0)
+    leadIndicator.update(clamped, state.camera, _leadShooter, gameRef.dragons)
+    gameRef.aimTargetId = leadIndicator.lockedTargetId
+    gameRef.aimTargetPos = leadIndicator.lockedContact?.leadWorld || null
+    gameRef.aimTargetScale = 1
+    if (leadIndicator.lockedTargetId !== gameRef.lastLeadLockId) {
+      if (leadIndicator.lockedTargetId) audio.lock()
+      gameRef.lastLeadLockId = leadIndicator.lockedTargetId
+    }
 
     // ---- Gun heat: banks while the trigger is held, vents when it is not.
     // A locked bank keeps venting even if the trigger stays down, then re-arms
@@ -310,13 +351,11 @@ export default function Scene() {
     // ---- Machine guns: LMB, raycast from free reticle, twin streams converge ----
     if (gameRef.firing && !gameRef.gunOverheated && gameRef.fireCooldown <= 0) {
       gameRef.fireCooldown = fireRate
-      _ray.set(state.pointer.x, state.pointer.y, 0.5).unproject(state.camera)
+      // Fire along the exact NDC point the reticle is drawn at, so the
+      // visible crosshair, the lead solver and the bullets never disagree.
+      _ray.set(gameRef.aimX || 0, gameRef.aimY || 0, 0.5).unproject(state.camera)
       _dir.copy(_ray).sub(state.camera.position).normalize()
       _aimPoint.copy(state.camera.position).addScaledVector(_dir, 320)
-      // Keep shots on the visible reticle ray; the assist ring must not bend the fire line.
-      if (assistTarget) {
-        audio.lock()
-      }
       // Tracer heat is the bank *before* this volley's own heat is added.
       const shotHeat = gameRef.gunHeat / GUN_HEAT.capacity
       // Sockets are the visible muzzle tips from AircraftModel: 1/2/3 per wing
@@ -336,7 +375,10 @@ export default function Scene() {
           _gunOffset.set(side * 2.2, -0.2, 0.5).multiplyScalar(aircraftScale).applyQuaternion(gameRef.planeQuaternion)
           gunPos = gameRef.planePos.clone().add(_gunOffset)
         }
-        const vel = _aimPoint.clone().sub(gunPos).normalize().multiplyScalar(LASER_SPEED)
+        _bulletDir.copy(_aimPoint).sub(gunPos).normalize()
+        // Subtle 2° nudge toward the predicted lead point only while locked.
+        const shotDir = leadIndicator.applyBulletMagnetism(gunPos, _bulletDir)
+        const vel = shotDir.clone().multiplyScalar(LASER_SPEED)
         const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, vel.clone().normalize())
         gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, velSq: vel.lengthSq(), quat, life: 3.5, maxLife: 3.5, damage: perShotDamage, isRocket: false, heat: shotHeat })
       }
@@ -357,7 +399,8 @@ export default function Scene() {
       if (gameRef.rocketCd > 0) { gameRef.rocketMsg = `Reloading ${Math.ceil(gameRef.rocketCd)}s`; gameRef.rocketMsgT = 1.2 }
       else if (!gameRef.dragons.length) { gameRef.rocketMsg = 'No targets'; gameRef.rocketMsgT = 1.2 }
       if (gameRef.rocketCd <= 0 && gameRef.dragons.length) {
-        _ray.set(state.pointer.x, state.pointer.y, 0.5).unproject(state.camera)
+        // Lock along the same NDC point the reticle is drawn at.
+        _ray.set(gameRef.aimX || 0, gameRef.aimY || 0, 0.5).unproject(state.camera)
         _dir.copy(_ray).sub(state.camera.position).normalize()
         // Find dragon nearest to the ray within lock cone
         let best = null, bestDistSq = Infinity
@@ -378,9 +421,9 @@ export default function Scene() {
           gameRef.rocketCd = rocketCdMax
           const aircraftScale = gameRef.planeGroup?.scale.x || 1
           const nose = gameRef.planePos.clone().addScaledVector(gameRef.forward, 3 * aircraftScale)
-          const vel = _dir.clone().multiplyScalar(95)
+          const vel = _dir.clone().multiplyScalar(ROCKET_SPEED)
           const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, _dir.clone())
-          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, velSq: vel.lengthSq(), quat, life: 6, maxLife: 6, damage: 5 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
+          gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, velSq: vel.lengthSq(), quat, life: 6, maxLife: 6, damage: 12 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
           setLasers([...gameRef.lasers])
           audio.rocket(); audio.lock()
           spawnBurst(nose, '#ff6600', 6)
@@ -434,12 +477,20 @@ export default function Scene() {
         const s = dragon.scale || 1
         // Models are normalized large (procedural rendered at 1.75x group; GLB normalized to ~14u max dim),
         // so collision must be much larger than the old 1.9*s AABB to match what players see.
-        const hitRadius = (dragon.isBoss ? 6.8 : 5.6) * s * (mods.gunRadius || 1) * (laser.isRocket ? 1.45 : 1)
+        const hitRadius = dragonHitRadius({
+          scale: s, isBoss: dragon.isBoss, isFinalBoss: dragon.isFinalBoss,
+          isRocket: laser.isRocket, gunRadius: mods.gunRadius || 1,
+        })
         const dx = laser.pos.x - dragon.pos.x, dy = laser.pos.y - dragon.pos.y, dz = laser.pos.z - dragon.pos.z
         if (dx * dx + dy * dy + dz * dz < hitRadius * hitRadius) {
           deadL.add(laser.id)
-          // Drake armour plating halves gun damage (rockets ignore armour)
-          const armorMul = dragon.variant === 'drake' && !laser.isRocket ? 0.5 : 1
+          // Drake plating halves guns; the Dragon King resists them further.
+          // Rockets ignore both armour types.
+          const armorMul = dragonDamageMultiplier({
+            variant: dragon.variant,
+            isRocket: laser.isRocket,
+            isFinalBoss: dragon.isFinalBoss,
+          })
           dragon.health -= (laser.damage || 1) * armorMul
           dragon.flash = 1
           // Hit reaction: a short flinch (slower, lower-amplitude wing beat),
@@ -457,8 +508,9 @@ export default function Scene() {
             // Endless is an unbounded faucet: decay the per-kill reward over a
             // ten-minute run so farming it cannot trivialise the upgrade economy.
             const endlessDecay = mission.endless ? Math.max(0.35, 1 - timeAcc.current / 600) : 1
-            const coins = Math.round((dragon.isBoss ? 200 : 25) * mods.coinMul * endlessDecay)
-            store.earnCoins(coins)
+            store.earnCoins(killPayout({
+              isFinalBoss: dragon.isFinalBoss, coinMul: mods.coinMul, decay: endlessDecay,
+            }))
           }
           break
         }
@@ -542,7 +594,7 @@ export default function Scene() {
           spawnBurst(gameRef.planePos, '#ffcc00', 18)
           spawnBurst(d.pos, '#e30613', 12)
           if (hp <= 0) { store.defeat(); return }
-          if (d.health <= 0) { deadD.add(d.id); spawnBurst(d.pos, '#e30613', 22); gameRef.kills += 1; store.setKills(gameRef.kills); store.earnCoins(Math.round(25 * mods.coinMul)) }
+          if (d.health <= 0) { deadD.add(d.id); spawnBurst(d.pos, '#e30613', 22); gameRef.kills += 1; store.setKills(gameRef.kills); store.earnCoins(killPayout({ coinMul: mods.coinMul })) }
           break
         }
       }
@@ -591,7 +643,7 @@ export default function Scene() {
   })
 
   const handleBurstDone = (id) => setBursts((b) => b.filter((x) => x.id !== id))
-  const weather = useMemo(() => weatherForMission(mission?.id || 1), [mission?.id])
+  const weather = useMemo(() => weatherForMission(mapId), [mapId])
   const storm = weather.type === 'storm'
 
   // Pixel size is defined in CSS pixels; the composer works in render pixels.
@@ -661,15 +713,15 @@ export default function Scene() {
         <Clouds limit={tier.cloudCount * 50}>
           <Cloud seed={1} scale={2.4} volume={mission && mission.id >= 6 ? 5 : 8} color={storm ? '#5d6a7c' : '#ffffff'} fade={120} bounds={[280, 16, 280]} position={[0, 95, 0]} speed={0.12} />
           {tier.cloudCount > 1 && <Cloud seed={7} scale={2} volume={mission && mission.id >= 6 ? 4 : 6} color={storm ? '#4d5866' : '#cbd5e1'} fade={100} bounds={[240, 14, 240]} position={[80, 115, -60]} speed={0.09} />}
-          {tier.cloudCount > 2 && (!mission || mission.id < 11) && <Cloud seed={13} scale={3} volume={mission && mission.id >= 6 ? 6 : 10} color={storm ? '#5d6a7c' : '#e2e8f0'} fade={140} bounds={[320, 20, 320]} position={[-60, 170, 40]} speed={0.06} />}
+          {tier.cloudCount > 2 && (!mission || mapId < 11) && <Cloud seed={13} scale={3} volume={mission && mapId >= 6 ? 6 : 10} color={storm ? '#5d6a7c' : '#e2e8f0'} fade={140} bounds={[320, 20, 320]} position={[-60, 170, 40]} speed={0.06} />}
         </Clouds>
       )}
       {/* No key: remounting City on mission change duplicated its whole R3F
           subtree in the scene (measured ~480 meshes / 1300 draw calls per
           sortie). City is fully re-seeded from missionId. */}
-      <City missionId={mission?.id || 1} />
+      <City missionId={mapId} />
       <Weather weather={weather} />
-      <Plane key={mission?.id || 1} />
+      <Plane key={mapId} />
       {dragons.map((d) => (
         <Suspense key={d.id} fallback={null}>
           <Dragon data={d} health={d.health} />

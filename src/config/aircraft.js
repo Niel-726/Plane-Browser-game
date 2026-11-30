@@ -43,7 +43,7 @@ export const DIFFICULTIES = ['Rookie', 'Veteran', 'Ace']
 
 export function difficultyMods(d) {
   if (d === 'Rookie') return { speed: 0.7, health: 0.8, spawnMul: 1.6, gunRadius: 1.6, rocketLock: 0.35, cityDrain: 0.5, coinMul: 0.6, fireballRate: 0.5 }
-  if (d === 'Ace') return { speed: 1.3, health: 1.3, spawnMul: 0.65, gunRadius: 0.7, rocketLock: 0.18, cityDrain: 1.8, coinMul: 1.6, fireballRate: 1.6 }
+  if (d === 'Ace') return { speed: 1.3, health: 1.3, spawnMul: 0.8, gunRadius: 0.7, rocketLock: 0.18, cityDrain: 1.4, coinMul: 1.6, fireballRate: 1.6 }
   return { speed: 1.0, health: 1.0, spawnMul: 1.0, gunRadius: 1.0, rocketLock: 0.25, cityDrain: 1.0, coinMul: 1.0, fireballRate: 1.0 }
 }
 

@@ -17,9 +17,20 @@ export function calcDragonHp({ mission, variant, isBoss, healthMul = 1, endlessM
   const tierBonus = Math.max(0, mission.dragonHealth - 1) * 9
   const progression = (mission.id - 1) * 2
   const scoutHp = baseHp + tierBonus + progression
-  const bossHp = Math.max(baseHp, 120 + mission.id * 10)
+  // Finale bosses can declare an explicit HP budget. M5/M10 are boss-flagged
+  // swarms handled by spawn pacing, so they keep the old small budget.
+  const bossHp = Math.max(baseHp, 120 + mission.id * 10, (isBoss && mission.bossHealth) || 0)
   const variantMul = variant === 'drake' ? 1.6 : variant === 'wyvern' ? 0.8 : 1
   return Math.max(1, Math.round((isBoss ? bossHp : scoutHp) * healthMul * endlessMul * variantMul))
+}
+
+// Gun armour: drakes halve gun damage, the Dragon King resists guns more
+// strongly. Rockets bypass both, so they stay a meaningful counter.
+export function dragonDamageMultiplier({ variant, isRocket = false, isFinalBoss = false } = {}) {
+  if (isRocket) return 1
+  if (isFinalBoss) return 0.65
+  if (variant === 'drake') return 0.5
+  return 1
 }
 
 const MISSION_CITY_LAYOUTS = [
@@ -295,6 +306,16 @@ export function sphereHit(a, b, radius) {
   return dx * dx + dy * dy + dz * dz < radius * radius
 }
 
-export function dragonHitRadius({ scale = 1, isBoss = false, isRocket = false, gunRadius = 1 } = {}) {
-  return (isBoss ? 6.8 : 5.6) * scale * gunRadius * (isRocket ? 1.45 : 1)
+// Only the single scripted finale boss pays the 200-coin bounty. M5/M10 field
+// boss-flagged swarms; paying 200 for all 10/20 escorts let two replays buy a
+// maxed aircraft before the campaign reached that power tier.
+export function killPayout({ isFinalBoss = false, coinMul = 1, decay = 1 } = {}) {
+  return Math.round((isFinalBoss ? 200 : 25) * coinMul * decay)
+}
+
+export function dragonHitRadius({ scale = 1, isBoss = false, isFinalBoss = false, isRocket = false, gunRadius = 1 } = {}) {
+  // The King's model is huge; a tighter radius keeps him a target rather than
+  // a wall you can hit from anywhere on the scope.
+  const base = isFinalBoss ? 4.6 : isBoss ? 6.8 : 5.6
+  return base * scale * gunRadius * (isRocket ? 1.45 : 1)
 }

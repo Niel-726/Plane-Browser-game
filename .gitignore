@@ -33,3 +33,6 @@ UnityCityDestruction/[Uu]ser[Ss]ettings/
 UnityCityDestruction/.vs/
 UnityCityDestruction/[Mm]emoryCaptures/
 UnityCityDestruction/[Rr]ecordings/
+
+.vercel
+.env*

@@ -38,7 +38,7 @@ export function rocketCooldown(level = 0, xp = 0) {
 }
 
 export function rocketDamage(level = 0, xp = 0) {
-  return 5 * (1 + level * 0.3) * (1 + (rankPerks(xp).rocketDamage || 0))
+  return 12 * (1 + level * 0.3) * (1 + (rankPerks(xp).rocketDamage || 0))
 }
 
 export function boostRegen(level = 0, xp = 0) {

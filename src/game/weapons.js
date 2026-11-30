@@ -1,3 +1,8 @@
+// Projectile speeds shared by the scene, the rocket homing code and the
+// predictive lead solver. Rockets were too slow to catch maneuvering dragons.
+export const LASER_SPEED = 280
+export const ROCKET_SPEED = 190
+
 // Weapon resources that gate sustained fire.
 //
 // The machine guns are the one place the player could hold the trigger forever:

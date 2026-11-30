@@ -1,13 +1,23 @@
 import { create } from 'zustand'
-import { MISSIONS } from './config/missions.js'
+import { MISSIONS, mapIdForMission } from './config/missions.js'
 import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
 import { ENDLESS_XP_CAP, rankPerks } from './config/pilotRanks.js'
 import { rocketCooldown } from './game/upgradeStats.js'
+import { gameRef } from './game/gameRef.js'
 
 const SAVE_KEY = 'protectCitySave_v1'
 const LEGACY_KEY = 'dragonDefenseUnlocked'
 const BACKUP_KEY = 'protectCitySave_backup'
 export const SAVE_VERSION = 2
+
+// Replaying a cleared mission still pays, but at a reduced rate. Without this,
+// a few M1/M2 runs (or two M5 runs under the old boss payout) bought a maxed
+// aircraft before the campaign reached that power tier.
+export const REPEAT_REWARD = Object.freeze({
+  credits: 0.5, // half kill credits on a replay
+  xp: 0.25,     // quarter kill XP — ranks must come from new content
+  victory: 20,  // flat consolation instead of 100 + 20 × mission id
+})
 
 // HUD sizing: `auto` derives a scale from the viewport so the same corner
 // telemetry stays legible on a 720p laptop, a 1440p desktop and an ultrawide.
@@ -35,6 +45,30 @@ const V2_KEYS = new Set([
 // Stable zero-level set. Selector fallbacks return this frozen object so
 // zustand v5 sees a stable reference (a fresh object each call would loop).
 export const ZERO_UPGRADES = Object.freeze({ gun: 0, armor: 0, engine: 0, rocket: 0 })
+
+// Shared by the hangar and the in-game reticle lab: a preset must persist all
+// four keys, otherwise the next launch restores a stale ddCrosshairColor while
+// the sliders load their own saved values and the crosshair jumps to white.
+export function hexToHsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim())
+  if (!m) return { h: 120, s: 100, l: 50 }
+  const n = parseInt(m[1], 16)
+  const r = ((n >> 16) & 255) / 255
+  const g = ((n >> 8) & 255) / 255
+  const b = (n & 255) / 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  let h = 0, s = 0
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h *= 60
+  }
+  return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) }
+}
 
 const defaultSave = {
   coins: 0, xp: 0, unlocked: 1, ratings: {},
@@ -175,6 +209,19 @@ export const ENDLESS_MISSION = {
   dragonCount: Infinity, dragonSpeed: 1.8, dragonHealth: 2, cityHealth: 100, timeLimit: 99999, reward: 'Survival Glory', endless: true,
 }
 
+// The endless sortie borrows a campaign map's layout/weather/theme but keeps
+// its own difficulty curve, so `id` stays 99 for all endless game logic.
+export function buildEndlessMission(mapId = MISSIONS.length) {
+  const chosen = MISSIONS.find((m) => m.id === mapId) || MISSIONS[MISSIONS.length - 1]
+  return {
+    ...ENDLESS_MISSION,
+    mapId: chosen.id,
+    desc: `Hold the city as long as you can — ${chosen.name} layout.`,
+    mapLayout: chosen.mapLayout,
+    mapHint: chosen.mapHint,
+  }
+}
+
 export const useGameStore = create((set, get) => {
   const save = loadSave()
   const ownsAircraft = (idx, state = get()) => idx < state.aircraftUnlocked || state.purchasedAircraft.includes(idx)
@@ -187,6 +234,15 @@ export const useGameStore = create((set, get) => {
       extra: next.extra || {},
     })
     set(patch)
+  }
+  const saveCrosshair = (hex, h, s, l) => {
+    try {
+      localStorage.setItem('ddCrosshairColor', hex)
+      localStorage.setItem('ddCrosshairColorH', String(h))
+      localStorage.setItem('ddCrosshairColorS', String(s))
+      localStorage.setItem('ddCrosshairColorL', String(l))
+    } catch {}
+    set({ crosshairColor: hex, crosshairColorH: h, crosshairColorS: s, crosshairColorL: l })
   }
 
   return {
@@ -201,11 +257,21 @@ export const useGameStore = create((set, get) => {
     // XP earned in the current endless sortie. Session-only: never persisted,
     // so adding it requires no save migration (existing xp values stay valid).
     runXp: 0,
+    // True when the selected campaign mission was already cleared. Session-only;
+    // derived from the persisted `ratings` at launch, so no save migration.
+    runRepeat: false,
     planeHealth: 100, planeMaxHealth: 100,
     throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: 12,
     paused: false, showAnalyst: true, showDebug: false,
     cameraMode: 0, // 0 Chase, 1 Cockpit, 2 Wide
     showTutorial: false,
+    // Endless map preference: session setting in localStorage, not save data.
+    endlessMapId: (() => {
+      try {
+        const id = Number(localStorage.getItem('ddEndlessMap'))
+        return Number.isFinite(id) && id >= 1 && id <= MISSIONS.length ? Math.floor(id) : MISSIONS.length
+      } catch { return MISSIONS.length }
+    })(),
     quality: (() => { try { return localStorage.getItem('ddQuality') || 'auto' } catch { return 'auto' } })(),
     hangarView: (() => { try { return localStorage.getItem('ddHangarView') === 'fixed' ? 'fixed' : 'auto' } catch { return 'auto' } })(),
     highContrast: (() => { try { return localStorage.getItem('ddHighContrast') === '1' } catch { return false } })(),
@@ -230,7 +296,13 @@ export const useGameStore = create((set, get) => {
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
     aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
     crosshairStyle: (() => { try { return localStorage.getItem('ddCrosshairStyle') || 'default' } catch { return 'default' } })(),
-    crosshairColor: (() => { try { return localStorage.getItem('ddCrosshairColor') || '#22C55E' } catch { return '#22C55E' } })(),
+    crosshairColor: (() => {
+      try {
+        const stored = localStorage.getItem('ddCrosshairColor')
+        if (stored && /^#[0-9a-f]{6}$/i.test(stored)) return stored.toLowerCase()
+      } catch {}
+      return '#22C55E'
+    })(),
     crosshairColorH: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorH')); return Number.isFinite(n) && n >= 0 && n <= 360 ? n : 120 } catch { return 120 } })(),
     crosshairColorS: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorS')); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 100 } catch { return 100 } })(),
     crosshairColorL: (() => { try { const n = Number(localStorage.getItem('ddCrosshairColorL')); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : 50 } catch { return 50 } })(),
@@ -251,6 +323,11 @@ export const useGameStore = create((set, get) => {
     dismissSaveError: () => set({ saveError: null }),
 
     setSelectedMissionId: (id) => set({ selectedMissionId: id }),
+    setEndlessMapId: (id) => {
+      const value = mapIdForMission({ id })
+      try { localStorage.setItem('ddEndlessMap', String(value)) } catch {}
+      set({ endlessMapId: value })
+    },
     setShowTutorial: (v) => set({ showTutorial: v }),
     setQuality: (q) => { try { localStorage.setItem('ddQuality', q) } catch {}; set({ quality: q }) },
     setHangarView: (v) => { const mode = v === 'fixed' ? 'fixed' : 'auto'; try { localStorage.setItem('ddHangarView', mode) } catch {}; set({ hangarView: mode }) },
@@ -281,10 +358,23 @@ export const useGameStore = create((set, get) => {
     setAimAssist: (v) => { try { localStorage.setItem('ddAimAssist', v ? '1' : '0') } catch {}; set({ aimAssist: v }) },
     setAimAssistStyle: (v) => { try { localStorage.setItem('ddAimAssistStyle', v) } catch {}; set({ aimAssistStyle: v }) },
     setCrosshairStyle: (v) => { try { localStorage.setItem('ddCrosshairStyle', v) } catch {}; set({ crosshairStyle: v }) },
-    setCrosshairColor: (v) => { try { localStorage.setItem('ddCrosshairColor', v) } catch {}; set({ crosshairColor: v }) },
-    setCrosshairColorH: (v) => { const h = Math.max(0, Math.min(360, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorH', String(h)) } catch {}; set({ crosshairColorH: h, crosshairColor: get().hslToHex(h, get().crosshairColorS, get().crosshairColorL) }) },
-    setCrosshairColorS: (v) => { const s = Math.max(0, Math.min(100, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorS', String(s)) } catch {}; set({ crosshairColorS: s, crosshairColor: get().hslToHex(get().crosshairColorH, s, get().crosshairColorL) }) },
-    setCrosshairColorL: (v) => { const l = Math.max(0, Math.min(100, Number(v) || 0)); try { localStorage.setItem('ddCrosshairColorL', String(l)) } catch {}; set({ crosshairColorL: l, crosshairColor: get().hslToHex(get().crosshairColorH, get().crosshairColorS, l) }) },
+    // A preset keeps its exact hex (so swatches stay an exact match) and syncs
+    // the HSL keys; slider changes derive the hex from HSL and persist it too.
+    setCrosshairColor: (v) => {
+      const hex = String(v || '').trim().toLowerCase()
+      if (!/^#[0-9a-f]{6}$/.test(hex)) return
+      const { h, s, l } = hexToHsl(hex)
+      saveCrosshair(hex, h, s, l)
+    },
+    setCrosshairHsl: (h, s, l) => {
+      const H = Math.max(0, Math.min(360, Math.round(Number(h) || 0)))
+      const S = Math.max(0, Math.min(100, Math.round(Number(s) || 0)))
+      const L = Math.max(10, Math.min(100, Math.round(Number(l) || 50)))
+      saveCrosshair(get().hslToHex(H, S, L), H, S, L)
+    },
+    setCrosshairColorH: (v) => get().setCrosshairHsl(v, get().crosshairColorS, get().crosshairColorL),
+    setCrosshairColorS: (v) => get().setCrosshairHsl(get().crosshairColorH, v, get().crosshairColorL),
+    setCrosshairColorL: (v) => get().setCrosshairHsl(get().crosshairColorH, get().crosshairColorS, v),
     setCrosshairSize: (v) => { const size = [1, 2, 3, 4].includes(v) ? v : 2; try { localStorage.setItem('ddCrosshairSize', String(size)) } catch {}; set({ crosshairSize: size }) },
     setCrosshairGap: (v) => { const gap = [0, 1, 2, 3, 4].includes(v) ? v : 2; try { localStorage.setItem('ddCrosshairGap', String(gap)) } catch {}; set({ crosshairGap: gap }) },
     setCrosshairOpacity: (v) => { const opacity = [0.3, 0.5, 0.7, 1.0].includes(v) ? v : 0.7; try { localStorage.setItem('ddCrosshairOpacity', String(opacity)) } catch {}; set({ crosshairOpacity: opacity }) },
@@ -300,12 +390,18 @@ export const useGameStore = create((set, get) => {
       try {
         if ((mission.id === 1 || mission.id === 4) && !localStorage.getItem('skyfangTutorialSeen_' + mission.id)) tutorial = true
       } catch {}
+      // HUD mounts on phase === 'playing' before Scene's passive reset effect;
+      // clear the mutable flags here so a stale warning cannot paint first.
+      gameRef.outOfBounds = false
+      gameRef.approachGrace = true
       apply({
         phase: 'playing', currentMission: mission, isEndless: endless,
         cityHealth: cityMax, cityMaxHealth: cityMax,
         dragonsLeft: mission.endless ? 0 : mission.dragonCount,
         timeLeft: mission.endless ? 0 : mission.timeLimit,
-        kills: 0, runCoins: 0, runXp: 0, planeHealth: planeMax, planeMaxHealth: planeMax,
+        kills: 0, runCoins: 0, runXp: 0,
+        runRepeat: !endless && !!get().ratings[mission.id],
+        planeHealth: planeMax, planeMaxHealth: planeMax,
         throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: rocketCooldown(get().upgrades.rocket, get().xp),
         paused: false, showDebug: false, cameraMode: 0, showTutorial: tutorial,
         runId: get().runId + 1,
@@ -344,9 +440,12 @@ export const useGameStore = create((set, get) => {
       const amount = Math.max(0, Math.round(Number(n) || 0))
       if (!amount) return
       const perks = rankPerks(get().xp)
-      const earned = Math.round(amount * (1 + (perks.creditBonus || 0)))
+      const base = Math.round(amount * (1 + (perks.creditBonus || 0)))
+      const repeat = !!get().runRepeat
+      const earned = repeat ? Math.round(base * REPEAT_REWARD.credits) : base
       const runXp = get().runXp || 0
-      const xpGain = get().isEndless ? Math.min(earned, Math.max(0, ENDLESS_XP_CAP - runXp)) : earned
+      const xpRaw = repeat ? Math.round(base * REPEAT_REWARD.xp) : base
+      const xpGain = get().isEndless ? Math.min(xpRaw, Math.max(0, ENDLESS_XP_CAP - runXp)) : xpRaw
       apply({
         coins: get().coins + earned,
         runCoins: get().runCoins + earned,
@@ -405,12 +504,14 @@ export const useGameStore = create((set, get) => {
       const cityPct = get().cityMaxHealth ? get().cityHealth / get().cityMaxHealth : 0
       const planePct = get().planeMaxHealth ? get().planeHealth / get().planeMaxHealth : 0
       const stars = cityPct > 0.7 && planePct > 0.4 ? 3 : cityPct > 0.4 ? 2 : 1
-      const bonus = 100 + m.id * 20
+      const firstClear = !get().runRepeat
+      const bonus = firstClear ? 100 + m.id * 20 : REPEAT_REWARD.victory
+      const xpBonus = firstClear ? 100 : 0
       const ratings = { ...get().ratings, [m.id]: Math.max(get().ratings[m.id] || 0, stars) }
       const unlocked = Math.max(get().unlocked, Math.min(15, m.id + 1))
       apply({
         phase: 'victory', ratings, unlocked, coins: get().coins + bonus, runCoins: get().runCoins + bonus,
-        xp: get().xp + 100, aircraftUnlocked: aircraftForUnlock(unlocked),
+        xp: get().xp + xpBonus, aircraftUnlocked: aircraftForUnlock(unlocked),
         // Clearing the last mission completes the campaign; derive the unlock
         // from the post-victory ratings so it cannot be earned by jumping to M15.
         endlessUnlocked: get().endlessUnlocked || isCampaignComplete({ ratings }),
@@ -425,9 +526,9 @@ export const useGameStore = create((set, get) => {
       if (next) get().startMission(next)
       else set({ phase: 'hangar' })
     },
-    startEndless: () => {
+    startEndless: (mapId) => {
       if (!get().endlessUnlocked) return
-      get().startMission(ENDLESS_MISSION, true)
+      get().startMission(buildEndlessMission(mapId ?? get().endlessMapId), true)
     },
   }
 })

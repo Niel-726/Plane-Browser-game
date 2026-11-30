@@ -130,7 +130,7 @@ export default function Hangar() {
   const store = useGameStore()
   const {
     unlocked, coins, xp, ratings, aircraftUnlocked, purchasedAircraft, selectedAircraft,
-    upgrades, difficulty, endlessUnlocked, career, selectedMissionId,
+    upgrades, difficulty, endlessUnlocked, endlessMapId, career, selectedMissionId,
     dragonAssetsReady, dragonAssetsProgress, dragonAssetsError, saveError, dismissSaveError,
   } = store
 
@@ -399,6 +399,41 @@ export default function Hangar() {
               </button>
             )}
           </div>
+
+          {endlessUnlocked && (
+            <div className="ht-endless-picker">
+              <div className="ht-endless-picker-head">
+                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>ENDLESS MAP</span>
+                <span className="ht-mono">∞ {String(endlessMapId).padStart(2, '0')}</span>
+              </div>
+              <div className="ht-endless-maps" role="group" aria-label="Endless survival map">
+                {MISSIONS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`ht-endless-map ${endlessMapId === m.id ? 'active' : ''}`}
+                    aria-pressed={endlessMapId === m.id}
+                    title={`${m.name} — ${m.mapHint}`}
+                    onClick={() => store.setEndlessMapId(m.id)}
+                  >
+                    <span className="ht-mono">{String(m.id).padStart(2, '0')}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="ht-endless-map-name">
+                {MISSIONS.find((m) => m.id === endlessMapId)?.name || MISSIONS[0].name}
+              </p>
+              <button
+                type="button"
+                className="ht-endless-deploy"
+                onClick={() => store.startEndless()}
+                aria-label="Deploy endless survival on the selected map, press T"
+              >
+                DEPLOY ENDLESS <span className="ht-kbd">T</span>
+              </button>
+            </div>
+          )}
 
           <div className="ht-brief" key={mission.id} style={{ '--theater': regionStyle.color }}>
             <div className="ht-brief-map" aria-hidden="true"><MissionMap mission={mission} height={84} /></div>
@@ -802,31 +837,11 @@ export default function Hangar() {
                       <button
                         key={color}
                         type="button"
-                        className={store.crosshairColor === color ? 'active' : ''}
+                        className={store.crosshairColor?.toUpperCase() === color ? 'active' : ''}
                         style={{ background: color }}
-                        onClick={() => {
-                          store.setCrosshairColor(color)
-                          const hex = color.slice(1)
-                          const r = parseInt(hex.slice(0, 2), 16) / 255
-                          const g = parseInt(hex.slice(2, 4), 16) / 255
-                          const b = parseInt(hex.slice(4, 6), 16) / 255
-                          const max = Math.max(r, g, b), min = Math.min(r, g, b)
-                          let h = 0, s = 0
-                          const l = (max + min) / 2
-                          if (max !== min) {
-                            const d = max - min
-                            s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
-                            if (max === r) h = ((g - b) / d + (g < b ? 6 : 0))
-                            else if (max === g) h = (b - r) / d + 2
-                            else h = (r - g) / d + 4
-                            h *= 60
-                          }
-                          store.setCrosshairColorH(Math.round(h))
-                          store.setCrosshairColorS(Math.round(s * 100))
-                          store.setCrosshairColorL(Math.round(l * 100))
-                        }}
+                        onClick={() => store.setCrosshairColor(color)}
                         aria-label={`Crosshair color ${color}`}
-                        aria-pressed={store.crosshairColor === color}
+                        aria-pressed={store.crosshairColor?.toUpperCase() === color}
                       />
                     ))}
                   </div>

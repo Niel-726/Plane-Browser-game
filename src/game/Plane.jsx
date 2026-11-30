@@ -4,8 +4,10 @@ import * as THREE from 'three'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
+import { mapIdForMission } from '../config/missions.js'
 import { rankPerks } from '../config/pilotRanks.js'
 import { mapConfig } from './balance.js'
+import { advanceCombatZone, COMBAT_ZONE } from './combatZone.js'
 import { GUN_HEAT } from './weapons.js'
 import { pointInAnyBuilding, firstBuildingHitT } from './projectileOcclusion.js'
 import { resolvePlaneCollision, pushOutOfBuilding } from './buildingCollision.js'
@@ -119,7 +121,7 @@ export default function Plane() {
   const cameraMode = useGameStore((s) => s.cameraMode)
   const selectedAircraft = useGameStore((s) => s.selectedAircraft)
   const upgrades = useGameStore((s) => s.upgrades)
-  const missionId = useGameStore((s) => s.currentMission?.id || 1)
+  const missionId = useGameStore((s) => mapIdForMission(s.currentMission))
   const pixelArt = useGameStore((s) => s.pixelArt)
   const tier = useQualityTier()
   useEffect(() => {
@@ -324,13 +326,13 @@ export default function Plane() {
     // 580m, hard clamp at 650m.
     const cx = gameRef.cityCenter.x, cz = gameRef.cityCenter.z
     const horizDist = Math.hypot(g.position.x - cx, g.position.z - cz)
-    // The player starts beyond the coastline: let the approach run in without
-    // an instant "return to combat zone" alert or a teleport to the boundary.
-    // The grace ends once the city is inside 620 m; after that the normal
-    // warning / hard clamp apply if the player flies out again.
-    if (gameRef.approachGrace && horizDist < 620) gameRef.approachGrace = false
-    gameRef.outOfBounds = !gameRef.approachGrace && horizDist > 580
-    if (!gameRef.approachGrace && horizDist > 650) {
+    // The player starts beyond the coastline: grace lasts until the plane is
+    // actually inside the warning ring, so the inbound approach never shows a
+    // false "RETURN TO COMBAT ZONE" alert.
+    const zone = advanceCombatZone(horizDist, gameRef.approachGrace)
+    gameRef.approachGrace = zone.approachGrace
+    gameRef.outOfBounds = zone.outOfBounds
+    if (!zone.approachGrace && horizDist > COMBAT_ZONE.hardRadius) {
       const s = 650 / horizDist
       g.position.x = cx + (g.position.x - cx) * s
       g.position.z = cz + (g.position.z - cz) * s
@@ -399,8 +401,12 @@ export default function Plane() {
     let shakeX = 0, shakeY = 0
     if ((gameRef.evasiveTime > 0 || gameRef.shakeTime > 0) && !store.reduceMotion) {
       const amp = gameRef.shakeTime > 0 ? 0.8 : 0.35
-      shakeX = (Math.random() - 0.5) * amp
-      shakeY = (Math.random() - 0.5) * amp
+      // Continuous oscillation, not per-frame white noise: the crosshair is
+      // screen-space and cannot follow random camera offsets, so noise read as
+      // the reticle shaking against the targets.
+      const t = state.clock.elapsedTime
+      shakeX = Math.sin(t * 31) * amp * 0.5
+      shakeY = Math.sin(t * 23 + 1.7) * amp * 0.5
     }
     const follow = (factor) => {
       if (cameraSnap.current) {
@@ -474,9 +480,9 @@ export default function Plane() {
       _lookTarget.copy(g.position).addScaledVector(_camForward, 10)
       _lookTarget.y = g.position.y - 2.5
       state.camera.up.set(0, 1, 0)
-      // Look-ahead toward reticle (20% weight) for aiming feel
-      _lookTarget.x += (gameRef.reticleX || 0) * 3
-      _lookTarget.y += (gameRef.reticleY || 0) * 2
+      // Camera stays on the flight path. Any reticle-driven look-ahead makes
+      // the projected world (dragons included) chase the mouse, even when the
+      // aim point itself is damped — free aim needs no camera coupling.
       state.camera.lookAt(_lookTarget)
       // Camera tilt lag: catches up ~120 ms after plane roll/pitch
       camTilt.current.roll = THREE.MathUtils.damp(camTilt.current.roll, -cameraRoll * 0.35, 8, clampedDt)
@@ -486,7 +492,11 @@ export default function Plane() {
       state.camera.rotateZ(camTilt.current.roll)
       state.camera.rotateX(camTilt.current.pitch)
     }
-  })
+    // Negative priority runs before Scene's default-priority lead update.
+    // Positive priorities would take over R3F's render loop; negative ones do
+    // not, so auto-render stays intact while the camera is always one step
+    // ahead of projection (important after <Plane key={mapId}> remounts).
+  }, -1)
 
   return (
     <group ref={group} position={[spawn.x, spawn.y, spawn.z]} rotation={[0, spawn.yaw, 0]} scale={2.7}>
