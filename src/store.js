@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { MISSIONS, mapIdForMission } from './config/missions.js'
+import { MISSIONS, mapIdForMission, firstClearBonus } from './config/missions.js'
 import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
 import { ENDLESS_XP_CAP, rankPerks } from './config/pilotRanks.js'
 import { rocketCooldown } from './game/upgradeStats.js'
@@ -453,8 +453,6 @@ export const useGameStore = create((set, get) => {
         runXp: runXp + xpGain,
       })
     },
-    addCoins: (n) => apply({ coins: get().coins + n }),
-
     buyUpgrade: (key, aircraftId) => {
       const idx = aircraftId ?? get().selectedAircraft
       const cfg = UPGRADES[key]
@@ -505,7 +503,7 @@ export const useGameStore = create((set, get) => {
       const planePct = get().planeMaxHealth ? get().planeHealth / get().planeMaxHealth : 0
       const stars = cityPct > 0.7 && planePct > 0.4 ? 3 : cityPct > 0.4 ? 2 : 1
       const firstClear = !get().runRepeat
-      const bonus = firstClear ? 100 + m.id * 20 : REPEAT_REWARD.victory
+      const bonus = firstClear ? firstClearBonus(m.id) : REPEAT_REWARD.victory
       const xpBonus = firstClear ? 100 : 0
       const ratings = { ...get().ratings, [m.id]: Math.max(get().ratings[m.id] || 0, stars) }
       const unlocked = Math.max(get().unlocked, Math.min(15, m.id + 1))

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { MISSIONS, FRONTS, mapIdForMission } from '../config/missions.js'
+import { MISSIONS, FRONTS, mapIdForMission, firstClearBonus } from '../config/missions.js'
 import { regionConfig } from '../game/balance.js'
 import { bossForMission, weatherForMission, isBossMission } from '../config/aircraft.js'
 
@@ -34,7 +34,7 @@ describe('mission config integrity', () => {
       expect(m.dragonHealth).toBeGreaterThan(0)
       expect(m.cityHealth).toBeGreaterThan(0)
       expect(m.timeLimit).toBeGreaterThan(0)
-      expect(typeof m.reward).toBe('string')
+      expect(firstClearBonus(m.id)).toBe(100 + 20 * m.id)
       expect([1, 2, 3]).toContain(m.front)
       expect(typeof m.mapLayout).toBe('string')
     }

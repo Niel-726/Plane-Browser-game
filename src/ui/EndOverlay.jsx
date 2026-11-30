@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { useGameStore } from '../store.js'
+import { useGameStore, REPEAT_REWARD } from '../store.js'
+import { firstClearBonus } from '../config/missions.js'
 import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight, Radio } from 'lucide-react'
 
 export default function EndOverlay() {
@@ -13,6 +14,7 @@ export default function EndOverlay() {
   const goHangar = useGameStore((s) => s.goHangar)
   const startEndless = useGameStore((s) => s.startEndless)
   const isEndless = useGameStore((s) => s.isEndless)
+  const runRepeat = useGameStore((s) => s.runRepeat)
   const endlessUnlocked = useGameStore((s) => s.endlessUnlocked)
   const showEndlessCta = phase === 'victory' && !isEndless && endlessUnlocked && mission?.id === 15
 
@@ -81,9 +83,9 @@ export default function EndOverlay() {
           </div>
         </div>
 
-        {isWin && (
+        {isWin && !isEndless && (
           <p className="text-heading font-bold mb-4" style={{ color: 'var(--color-warning)' }}>
-            <ArrowRight className="w-4 h-4 inline-block mr-1" aria-hidden="true" /> Reward: {mission?.reward}
+            <ArrowRight className="w-4 h-4 inline-block mr-1" aria-hidden="true" /> Reward: +{runRepeat ? REPEAT_REWARD.victory : firstClearBonus(mission?.id)} credits
           </p>
         )}
 

@@ -180,6 +180,12 @@ export const MISSIONS = [
 
 // Endless keeps id 99 for game logic, but carries the chosen campaign map id
 // so the city layout, weather and spawn point follow that map.
+// The real first-clear payout. Shared by the store and both reward labels so
+// the UI can never advertise a value the victory screen does not pay.
+export function firstClearBonus(id) {
+  return 100 + 20 * (Number(id) || 0)
+}
+
 export function mapIdForMission(mission) {
   const id = Number(mission?.mapId ?? mission?.id)
   return Number.isFinite(id) && id >= 1 && id <= MISSIONS.length ? Math.floor(id) : 1
