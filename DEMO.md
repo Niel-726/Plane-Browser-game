@@ -85,6 +85,29 @@ armored targets); Q/E evade; Shift boosts; C cycles cameras.
 4. Press F for a rocket, Q/E to evade, C to cycle cameras, Esc to open the reticle lab.
 5. Win screen — stars, credits, XP; return to hangar and spend them.
 
+## 5b. Four-Person Run of Show (12 min)
+
+One person drives, three talk. Never more than one person on the keyboard.
+
+| # | Time | Who | What |
+| --- | --- | --- | --- |
+| 1 | 0:00–1:30 | **Host** | Pitch + agenda: "one browser, no server, a city to defend." Land the one-liner. |
+| 2 | 1:30–3:30 | **Designer** | Core loop slide, then campaign/progression: 15 missions, 5 planes, 9 ranks. |
+| 3 | 3:30–5:30 | **Designer** | Mechanics: free aim + lead ring, gun heat, rooftop fires. Point at the HUD while the Pilot idles in the hangar. |
+| 4 | 5:30–8:00 | **Pilot** | Live demo script (section 5). Talk while flying: "reticle is free — I'm shooting sideways." |
+| 5 | 8:00–10:00 | **Engineer** | Tech stack + architecture: R3F on React 19, Zustand, Vite, 270 unit tests, zero backend. |
+| 6 | 10:00–12:00 | **Host** | Close: what shipped, what's next, then hand Q&A to the **Designer** for game questions and the **Engineer** for tech. |
+
+Rules that keep four people from stepping on each other:
+
+- **Rehearse the handoff sentence.** Each speaker ends with a line that names the next one ("…and that's the loop — Sam will show it live").
+- **Pilot narrates, doesn't explain.** One short line per action; the Designer covers theory.
+- **Engineer owns the fallback.** If the dev server or WebGL fails, they switch to `npm run preview`, then to the architecture slide and the tech deep-dive.
+- **Designer owns failure recovery in-game.** If the pilot loses a mission on stage, call it a feature: "that's the city pressure system — fires out-damage dragons."
+- **Host owns the clock.** Cut demo length before cutting the tech slide; cut Q&A depth before cutting the close.
+
+Shotgun Q&A split: game/balance → Designer, engine/perf/deploy → Engineer, why/what's-next → Host.
+
 ## 6. Tech Stack (slide)
 
 | Layer | Technology | Version | Role |

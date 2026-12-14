@@ -11,6 +11,9 @@ export const DRAGON_KNOCK = {
   minSpeed: 1.5,
   lift: 0.5, // strong upward bias so dragons climb over the roof
 }
+// Full aircraft impulse so bumps clearly push the plane clear of the wall or
+// dragon. Camera shake stays low (in Plane.jsx), so separation does not induce
+// motion sickness.
 export const PLANE_KNOCK = {
   speed: 40,
   decay: 0.01,

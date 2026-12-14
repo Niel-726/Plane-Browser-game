@@ -43,6 +43,8 @@ export const gameRef = {
   farCityGrid: null,
   farGrid: null,
   crashFlash: 0,
+  damageAmount: 0,
+  damageMsgT: 0,
   shakeTime: 0,
   lasers: [],
   fireballs: [],
@@ -105,6 +107,7 @@ export function resetGameRef(spawn = null) {
   gameRef.gunHeat = 0
   gameRef.gunOverheated = false
   gameRef.overheatMsgT = 0
+  gameRef.damageMsgT = 0
   gameRef.crashCooldown = 0
   gameRef.collisionCooldown = 0
   gameRef.outOfBounds = false

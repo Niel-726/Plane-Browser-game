@@ -432,7 +432,7 @@ export default function HUD() {
 
           <div className="hud-systems">
             <div className="hud-gauge">
-              <div className="hud-gauge-label"><span><Shield className="w-3 h-3" aria-hidden="true" /> AIRFRAME</span><b className="hud-mono">{planeHealth}/{planeMaxHealth}</b></div>
+              <div className="hud-gauge-label"><span><Shield className="w-3 h-3" aria-hidden="true" /> AIRFRAME</span><b className="hud-mono">{planeHealth}/{planeMaxHealth}{gameRef.damageMsgT > 0 && <span style={{ color: '#ef4444', marginLeft: 6 }}>−{gameRef.damageAmount} HP</span>}</b></div>
               <SegMeter value={planePct} tone={planePct <= 25 ? 'crit' : planePct <= 50 ? 'amber' : 'cyan'} label="Airframe health" />
             </div>
             <div className="hud-gauge">

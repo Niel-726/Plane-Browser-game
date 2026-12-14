@@ -77,9 +77,11 @@ function checkColliders(list, grid, g, store, from = null) {
     const far = hit.far
     gameRef.crashCooldown = far ? 1.5 : 1.2
     gameRef.throttle = Math.max(0.25, gameRef.throttle - (far ? 0.15 : 0.35))
-    gameRef.crashFlash = far ? 0.3 : 0.6
-    gameRef.shakeTime = far ? 0.25 : 0.4
+    gameRef.crashFlash = far ? 0.2 : 0.4
+    gameRef.shakeTime = far ? 0.1 : 0.18
     const damage = far ? 3 : 6
+    gameRef.damageAmount = damage
+    gameRef.damageMsgT = 0.9
     store.setPlaneHealth(store.planeHealth - damage)
     if (store.planeHealth - damage <= 0) store.defeat()
   }
@@ -344,6 +346,7 @@ export default function Plane() {
     // Building collisions: destructible core + far instanced city (push-out + damage, rate-limited)
     gameRef.crashCooldown -= clampedDt
     gameRef.crashFlash = Math.max(0, (gameRef.crashFlash || 0) - clampedDt)
+    gameRef.damageMsgT = Math.max(0, gameRef.damageMsgT - clampedDt)
     gameRef.shakeTime = Math.max(0, (gameRef.shakeTime || 0) - clampedDt)
     // Both the destructible core and the instanced outer skyline are solid.
     // The skyline uses its broadphase grid and real roof heights, so the plane
@@ -400,7 +403,7 @@ export default function Plane() {
     // Evasive shake
     let shakeX = 0, shakeY = 0
     if ((gameRef.evasiveTime > 0 || gameRef.shakeTime > 0) && !store.reduceMotion) {
-      const amp = gameRef.shakeTime > 0 ? 0.8 : 0.35
+      const amp = gameRef.shakeTime > 0 ? 0.3 : 0.18
       // Continuous oscillation, not per-frame white noise: the crosshair is
       // screen-space and cannot follow random camera offsets, so noise read as
       // the reticle shaking against the targets.

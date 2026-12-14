@@ -577,9 +577,11 @@ export default function Scene() {
       for (const d of gameRef.dragons) {
         if (gameRef.planePos.distanceTo(d.pos) < 2.2 * (d.scale || 1) + 2) {
           gameRef.collisionCooldown = 1.5
-          gameRef.crashFlash = 0.7
-          gameRef.shakeTime = 0.5
+          gameRef.crashFlash = 0.45
+          gameRef.shakeTime = 0.2
           const hp = store.planeHealth - 8
+          gameRef.damageAmount = 8
+          gameRef.damageMsgT = 0.9
           store.setPlaneHealth(hp)
           d.health -= 3; d.flash = 1; staggerDragon(d, 1.1); dragonsChanged = true
           _dir.copy(d.pos).sub(gameRef.planePos).normalize()
@@ -589,7 +591,9 @@ export default function Scene() {
           setKnockback(gameRef.knockVel, -_dir.x, 0, -_dir.z, PLANE_KNOCK.speed * 0.85)
           if (gameRef.planeGroup) {
             gameRef.planeGroup.position.copy(gameRef.planePos)
-            gameRef.planeGroup.rotation.z += _dir.x * 0.4
+            // The roll kick is the worst motion-sickness cue; skip it entirely
+            // when the player has asked for reduced motion.
+            if (!store.reduceMotion) gameRef.planeGroup.rotation.z += _dir.x * 0.15
           }
           spawnBurst(gameRef.planePos, '#ffcc00', 18)
           spawnBurst(d.pos, '#e30613', 12)
