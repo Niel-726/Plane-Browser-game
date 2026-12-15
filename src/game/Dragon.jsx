@@ -272,6 +272,9 @@ const GLB_FLAP_SCALE = 0.62
 // raiders and chasers visibly commit. Capped below because mode, dive and boss
 // multipliers stack.
 const DRAGON_SPEED_SCALE = 20
+// Floor = the plane at zero throttle, base airframe (40 x 1.0 x 0.55), so a
+// player cannot idle away from a slow dragon and cancel the fight.
+const DRAGON_MIN_SPEED = 22
 const DRAGON_MAX_SPEED = 90 // m/s ceiling so stacked mode/boss/dive multipliers never teleport
 const MODE_SPEED = { cruise: 1, hunt: 1.15, raid: 1.05, break: 1.25, swoop: 1.2 }
 
@@ -550,7 +553,9 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       const speedTarget = diveTarget * (data.mode === 'stagger' ? 0.68 : 1)
       blend.current.speed = THREE.MathUtils.damp(blend.current.speed, speedTarget, 6, clampedDt)
       const modeSpeed = MODE_SPEED[data.mode] ?? 1
-      const mps = Math.min(DRAGON_MAX_SPEED, data.speed * DRAGON_SPEED_SCALE * modeSpeed * speedMul * blend.current.speed)
+      // Floor applies before the blend so a stagger still slows the creature.
+      const pathSpeed = Math.max(DRAGON_MIN_SPEED, data.speed * DRAGON_SPEED_SCALE * modeSpeed * speedMul)
+      const mps = Math.min(DRAGON_MAX_SPEED, pathSpeed * blend.current.speed)
       data.pos.addScaledVector(data.heading, mps * clampedDt)
     }
 
