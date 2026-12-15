@@ -42,3 +42,21 @@ describe('hangar view setting', () => {
     expect(values.get('ddHangarView')).toBe('fixed')
   })
 })
+
+describe('field of view setting', () => {
+  it('clamps to 50–90 and persists to localStorage', () => {
+    const values = new Map()
+    vi.stubGlobal('localStorage', {
+      getItem: (k) => values.get(k) ?? null,
+      setItem: (k, v) => values.set(k, v),
+    })
+    const setFov = useGameStore.getState().setFov
+    setFov(70)
+    expect(useGameStore.getState().fov).toBe(70)
+    expect(values.get('ddFov')).toBe('70')
+    setFov(200)
+    expect(useGameStore.getState().fov).toBe(90)
+    setFov('nonsense')
+    expect(useGameStore.getState().fov).toBe(62)
+  })
+})

@@ -555,6 +555,8 @@ export default function Scene() {
         f.life = 0
         spawnBurst(f.pos, '#ff6600', 16)
         const hp = store.planeHealth - 7
+        gameRef.damageAmount = 7
+        gameRef.damageMsgT = 0.9
         store.setPlaneHealth(hp)
         if (hp <= 0) { store.defeat(); return }
         continue

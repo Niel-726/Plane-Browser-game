@@ -32,6 +32,24 @@ export function staggerDragon(data, duration = STAGGER_HIT_TIME, cap = STAGGER_B
   data.staggerTimer = Math.max(data.staggerTimer || 0, grant)
 }
 
+// --- Idle behaviour ------------------------------------------------------
+// After a raid a dragon roams the outer city before attacking again, and while
+// roaming it may switch to chasing the aircraft. Kept pure so the mix can be
+// tested without the WebGL loop.
+export const RAID_COOLDOWN_MIN = 10
+export const RAID_COOLDOWN_MAX = 16
+export const HUNT_CHANCE = 0.4
+export const HUNT_RANGE = 420
+
+export function raidCooldownAfterRaid(roll = Math.random()) {
+  return RAID_COOLDOWN_MIN + roll * (RAID_COOLDOWN_MAX - RAID_COOLDOWN_MIN)
+}
+
+export function chooseIdleMode({ isBoss = false, planeDistance = Infinity, roll = Math.random(), canHunt = true } = {}) {
+  if (canHunt && !isBoss && planeDistance < HUNT_RANGE && roll < HUNT_CHANCE) return 'hunt'
+  return 'cruise'
+}
+
 // Resolves the end of a stagger: returns the mode the dragon should resume.
 // A raid whose target was destroyed while the dragon flinched falls back to
 // 'cruise' so the next tick can pick a fresh target.

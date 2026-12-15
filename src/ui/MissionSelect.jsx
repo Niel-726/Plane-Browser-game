@@ -1,5 +1,5 @@
 import { MISSIONS, FRONTS, firstClearBonus } from '../config/missions.js'
-import { useGameStore } from '../store.js'
+import { useGameStore, REPEAT_REWARD } from '../store.js'
 import MissionMap from './MissionMap.jsx'
 import { Star, Sparkles, Target, Lock, Loader2, Play, ChevronRight, MapPin, Clock, Heart, ArrowRight, Shield, Zap } from 'lucide-react'
 
@@ -35,6 +35,7 @@ const FRONT_ICONS = [
 
 export default function MissionSelect() {
   const unlocked = useGameStore((s) => s.unlocked)
+  const ratings = useGameStore((s) => s.ratings)
   const startMission = useGameStore((s) => s.startMission)
   const dragonAssetsReady = useGameStore((s) => s.dragonAssetsReady)
   const dragonAssetsProgress = useGameStore((s) => s.dragonAssetsProgress)
@@ -151,7 +152,7 @@ export default function MissionSelect() {
                       </div>
 
                       <p className="text-heading text-xs mt-1.5 flex items-center justify-center gap-1" style={{ color: 'var(--color-warning)' }}>
-                        <Star className="w-3 h-3" aria-hidden="true" /> +{firstClearBonus(m.id)} credits
+                        <Star className="w-3 h-3" aria-hidden="true" /> +{(ratings[m.id] || 0) > 0 ? REPEAT_REWARD.victory : firstClearBonus(m.id)} credits
                       </p>
 
                       <button

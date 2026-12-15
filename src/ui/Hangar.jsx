@@ -776,6 +776,14 @@ export default function Hangar() {
                     options={[{ value: false, label: 'FULL' }, { value: true, label: 'REDUCED' }]}
                     onSelect={store.setReduceMotion}
                   />
+                  <SettingRange
+                    label="FIELD OF VIEW"
+                    value={store.fov}
+                    min={50}
+                    max={90}
+                    unit="°"
+                    onChange={store.setFov}
+                  />
                   <SettingChoice
                     label="AUDIO"
                     value={store.muted}

@@ -8,6 +8,16 @@ export function cityRaidSpawnPoint(building, angle, distance = 260, altitude = 1
   )
 }
 
+// Roam waypoint in the outer ring around the city, so a dragon that just
+// attacked has to leave the core before it can come back for another pass.
+export function pickRoamWaypoint(cityCenter, rand = Math.random) {
+  const cx = cityCenter?.x ?? 0
+  const cz = cityCenter?.z ?? 0
+  const angle = rand() * Math.PI * 2
+  const radius = 320 + rand() * 200
+  return new THREE.Vector3(cx + Math.cos(angle) * radius, 140 + rand() * 70, cz + Math.sin(angle) * radius)
+}
+
 export const CITY_GRID_CELL = 40
 // One threshold for steering and push-out. The old 25/6 split left a 19 m band
 // where a dragon could clip upper floors with neither behaviour reacting.

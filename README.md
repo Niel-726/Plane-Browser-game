@@ -39,7 +39,7 @@ Other scripts:
 ```bash
 npm run build    # production bundle -> dist/
 npm run preview  # serve the production bundle locally
-npm test         # Vitest, all 270 unit tests across 31 suites
+npm test         # Vitest, all 274 unit tests across 31 suites
 ```
 
 `npm ci` is intentional: the lockfile is committed, so a fresh clone installs the
@@ -82,7 +82,7 @@ upgrades, three themed fronts with unique maps/weather, and an endless mode.
 | Build | Vite | 6 | Dev server and production bundle (`dist/`) |
 | Styling | Tailwind CSS | 4 | Utility UI styling via `@tailwindcss/vite` |
 | Fonts / icons | `@fontsource`, lucide-react | current | Bundled fonts and UI icons |
-| Tests | Vitest | 5 | 270 pure-logic unit tests, no WebGL required |
+| Tests | Vitest | 5 | 274 pure-logic unit tests, no WebGL required |
 | QA | puppeteer-core | 25 | Optional browser diagnostics under `qa/` |
 | Assets | GLB models, WebAudio | — | Five checked-in dragon/plane models; all SFX synthesized at runtime |
 
@@ -298,7 +298,7 @@ root base path, so no rewrite rules are needed. No secrets or backend are requir
 
 **Deploy checklist**
 
-- [ ] `npm test` passes (270 tests) and `npm run build` succeeds locally.
+- [ ] `npm test` passes (274 tests) and `npm run build` succeeds locally.
 - [ ] `models/*.glb` are present — the build copies them to `dist/assets` and the launch button waits for them.
 - [ ] Save data is per-browser `localStorage`; no migration server or account system to configure.
 - [ ] Hard-reload once after deploy if a cached bundle is served.

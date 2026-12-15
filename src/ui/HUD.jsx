@@ -298,6 +298,7 @@ export default function HUD() {
   const resumeRef = useRef(null)
   const [, setTick] = useState(0)
   const [bossFlash, setBossFlash] = useState(0)
+  const [damagePopup, setDamagePopup] = useState(null)
 
   useEffect(() => {
     const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight })
@@ -347,6 +348,13 @@ export default function HUD() {
     const id = setTimeout(() => setBossFlash(0), 800)
     return () => clearTimeout(id)
   }, [bossFlash])
+
+  useEffect(() => {
+    if (!(gameRef.damageMsgT > 0)) return undefined
+    setDamagePopup(gameRef.damageAmount)
+    const id = setTimeout(() => setDamagePopup(null), 900)
+    return () => clearTimeout(id)
+  }, [planeHealth])
 
   useEffect(() => { if (paused) resumeRef.current?.focus() }, [paused])
 
@@ -432,7 +440,7 @@ export default function HUD() {
 
           <div className="hud-systems">
             <div className="hud-gauge">
-              <div className="hud-gauge-label"><span><Shield className="w-3 h-3" aria-hidden="true" /> AIRFRAME</span><b className="hud-mono">{planeHealth}/{planeMaxHealth}{gameRef.damageMsgT > 0 && <span style={{ color: '#ef4444', marginLeft: 6 }}>−{gameRef.damageAmount} HP</span>}</b></div>
+              <div className="hud-gauge-label"><span><Shield className="w-3 h-3" aria-hidden="true" /> AIRFRAME</span><b className="hud-mono">{planeHealth}/{planeMaxHealth}{damagePopup != null && <span style={{ color: 'var(--color-destructive)', marginLeft: 6 }}>−{damagePopup} HP</span>}</b></div>
               <SegMeter value={planePct} tone={planePct <= 25 ? 'crit' : planePct <= 50 ? 'amber' : 'cyan'} label="Airframe health" />
             </div>
             <div className="hud-gauge">

@@ -292,6 +292,8 @@ export const useGameStore = create((set, get) => {
         return Number.isFinite(n) && n >= 0.75 && n <= 1.5 ? n : 'auto'
       } catch { return 'auto' }
     })(),
+    // Cruise field of view; boost widens it by 10, precision aim narrows by 14.
+    fov: (() => { try { const n = Number(localStorage.getItem('ddFov')); return Number.isFinite(n) && n >= 50 && n <= 90 ? n : 62 } catch { return 62 } })(),
     // Aim Assist & Crosshair Customization
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
     aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
@@ -339,6 +341,12 @@ export const useGameStore = create((set, get) => {
       const value = v === 'auto' || (Number.isFinite(Number(v)) && Number(v) >= 0.75 && Number(v) <= 1.5) ? v : 'auto'
       try { localStorage.setItem('ddHudScale', String(value)) } catch {}
       set({ hudScale: value })
+    },
+    setFov: (v) => {
+      const n = Number(v)
+      const value = Number.isFinite(n) ? Math.min(90, Math.max(50, n)) : 62
+      try { localStorage.setItem('ddFov', String(value)) } catch {}
+      set({ fov: value })
     },
     // HSL to Hex conversion
     hslToHex: (h, s, l) => {

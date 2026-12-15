@@ -4,9 +4,42 @@ import {
   resolveStagger,
   STAGGER_HIT_TIME,
   STAGGER_BURST_CAP,
+  chooseIdleMode,
+  raidCooldownAfterRaid,
+  HUNT_RANGE,
+  RAID_COOLDOWN_MIN,
+  RAID_COOLDOWN_MAX,
 } from '../game/dragonBehaviour.js'
+import { pickRoamWaypoint } from '../game/dragonRouting.js'
 import { mapConfig, rotateAroundCity, rotateToWorld, avenueSegment, MAP_ISLAND_RADIUS, MAP_APPROACH_DISTANCE } from '../game/balance.js'
 import { MISSIONS } from '../config/missions.js'
+
+describe('dragon idle behaviour', () => {
+  it('hunts the plane only when close, non-boss, and the roll wins', () => {
+    expect(chooseIdleMode({ planeDistance: 200, roll: 0.1 })).toBe('hunt')
+    expect(chooseIdleMode({ planeDistance: 200, roll: 0.9 })).toBe('cruise')
+    expect(chooseIdleMode({ planeDistance: HUNT_RANGE + 1, roll: 0 })).toBe('cruise')
+    expect(chooseIdleMode({ isBoss: true, planeDistance: 200, roll: 0 })).toBe('cruise')
+    // Last dragon standing never abandons the city to chase.
+    expect(chooseIdleMode({ planeDistance: 200, roll: 0, canHunt: false })).toBe('cruise')
+  })
+
+  it('roams for 10-16s between city runs', () => {
+    expect(raidCooldownAfterRaid(0)).toBe(RAID_COOLDOWN_MIN)
+    expect(raidCooldownAfterRaid(1)).toBe(RAID_COOLDOWN_MAX)
+  })
+
+  it('roam waypoints sit in the outer ring around the city', () => {
+    for (const r of [0, 0.5, 1]) {
+      const p = pickRoamWaypoint({ x: 100, z: -50 }, () => r)
+      const d = Math.hypot(p.x - 100, p.z + 50)
+      expect(d).toBeGreaterThanOrEqual(320)
+      expect(d).toBeLessThanOrEqual(520)
+      expect(p.y).toBeGreaterThanOrEqual(140)
+      expect(p.y).toBeLessThanOrEqual(210)
+    }
+  })
+})
 
 describe('dragon hit reaction', () => {
   it('flinches into the stagger state instead of the fast break state', () => {

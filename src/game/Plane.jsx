@@ -393,7 +393,10 @@ export default function Plane() {
     if (gunGlowRef.current) gunGlowRef.current.visible = glow > 0.02
 
     // Camera views (C): 0 Chase, 1 Close, 2 Wide — all external (no inside-fuselage clipping)
-    const targetFov = gameRef.precision ? 36 : wantBoost ? 48 : 40
+    // The slider sets cruise FOV; boost and precision keep their relative
+    // widening/zoom instead of overriding the player's choice. Precision is
+    // proportional so a high FOV still gets a real zoom.
+    const targetFov = gameRef.precision ? store.fov * 0.77 : wantBoost ? store.fov + 10 : store.fov
     const newFov = THREE.MathUtils.damp(state.camera.fov, targetFov, 8, clampedDt)
     if (Math.abs(newFov - state.camera.fov) > 0.01) {
       state.camera.fov = newFov
