@@ -75,17 +75,23 @@ export function maxDpr(quality) {
 // A pixel-art "pixel" is measured in CSS pixels, but the post-processing
 // Pixelation effect works in render-target pixels. Convert using the active DPR
 // so the grid stays the same physical size on every tier and display.
-export function pixelGranularity(pixelSize = 2, dpr = 1) {
+//
+// The grid also follows the FOV: a wider field shows more world per screen
+// block, so the pixels-per-degree count is kept constant by growing the block
+// with the FOV. Calibrated at the default 62° cruise FOV.
+export const REFERENCE_FOV = 62
+export function pixelGranularity(pixelSize = 2, dpr = 1, fov = REFERENCE_FOV) {
   const size = [1, 2, 3].includes(pixelSize) ? pixelSize : 2
-  return Math.max(1, Math.round(size * (dpr > 0 ? dpr : 1)))
+  const fovScale = THREE.MathUtils.clamp((fov > 0 ? fov : REFERENCE_FOV) / REFERENCE_FOV, 0.75, 1.5)
+  return Math.max(1, Math.round(size * (dpr > 0 ? dpr : 1) * fovScale))
 }
 
 // The low tier has no EffectComposer, so it gets pixelation by rendering into a
 // smaller framebuffer and letting CSS scale it up with nearest-neighbour. The
 // medium/high tiers keep their full DPR and pixelate in post instead.
-export function effectiveDpr(quality, pixelArt = true, pixelSize = 2) {
+export function effectiveDpr(quality, pixelArt = true, pixelSize = 2, fov = REFERENCE_FOV) {
   const tier = QUALITY_TIERS[resolveTier(quality)]
-  if (pixelArt && !tier.postFx) return Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1))
+  if (pixelArt && !tier.postFx) return Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1, fov))
   return tier.maxDpr
 }
 

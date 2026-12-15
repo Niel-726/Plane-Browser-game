@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr } from '../game/quality.js'
+import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr, REFERENCE_FOV } from '../game/quality.js'
 import { useGameStore } from '../store.js'
 
 function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
@@ -42,6 +42,17 @@ describe('pixel-art presentation', () => {
   it('keeps post-FX tiers at full DPR and pixelates in the composer', () => {
     expect(effectiveDpr('medium', true, 2)).toBe(QUALITY_TIERS.medium.maxDpr)
     expect(effectiveDpr('high', true, 3)).toBe(QUALITY_TIERS.high.maxDpr)
+  })
+
+  it('coarsens the pixel grid as the field of view widens', () => {
+    // Calibrated at the 62° cruise default, so the grid is unchanged there.
+    expect(pixelGranularity(2, 1, REFERENCE_FOV)).toBe(pixelGranularity(2, 1))
+    expect(pixelGranularity(2, 1, 90)).toBeGreaterThan(pixelGranularity(2, 1, 62))
+    expect(pixelGranularity(2, 1, 90)).toBe(3)
+    // Narrow FOV may not shrink below one render pixel.
+    expect(pixelGranularity(1, 1, 50)).toBe(1)
+    // Absurd values stay inside the clamp instead of exploding the grid.
+    expect(pixelGranularity(2, 1, 1000)).toBe(3)
   })
 
   it('uses a smaller framebuffer on the no-post-FX low tier', () => {

@@ -14,7 +14,7 @@ import {
   Flame, MapPin, TriangleAlert, Loader2, RotateCcw,
   MousePointer, Keyboard, SkipForward, Pause, Play,
   Settings, X, ArrowUpRight, ChevronRight, ChevronLeft,
-  Move, Eye, Minimize2, Circle, Maximize2,
+  Move, Eye, Minimize2, Circle, Maximize2, Volume2,
 } from 'lucide-react'
 import ReticlePreview, { CrosshairRenderer } from './ReticlePreview.jsx'
 import LeadIndicatorOverlay from './LeadIndicatorOverlay.jsx'
@@ -242,6 +242,47 @@ function HslSlider({ label, min, max, value, onChange, gradient, unit }) {
   )
 }
 
+// Settings inside the pause menu: the controls a player wants mid-sortie
+// without leaving the run (graphics, motion, audio).
+function PauseSettings() {
+  const fov = useGameStore((s) => s.fov)
+  const setFov = useGameStore((s) => s.setFov)
+  const pixelSize = useGameStore((s) => s.pixelSize)
+  const setPixelSize = useGameStore((s) => s.setPixelSize)
+  const reduceMotion = useGameStore((s) => s.reduceMotion)
+  const setReduceMotion = useGameStore((s) => s.setReduceMotion)
+  const quality = useGameStore((s) => s.quality)
+  const setQuality = useGameStore((s) => s.setQuality)
+  const muted = useGameStore((s) => s.muted)
+  const setMuted = useGameStore((s) => s.setMuted)
+  return (
+    <div className="hud-lab" style={{ gridTemplateColumns: '1fr' }}>
+      <div className="hud-lab-controls">
+        <p className="hud-eyebrow">FLIGHT &amp; PRESENTATION</p>
+        <div className="hud-slider">
+          <label><span>FIELD OF VIEW</span><span className="hud-mono">{fov}</span></label>
+          <input type="range" min={50} max={90} value={fov} onChange={(e) => setFov(Number(e.target.value))} aria-label="Field of view" />
+          <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
+        </div>
+        <LabRow label="PIXEL SCALE">
+          {[1, 2, 3].map((n) => <Opt key={n} active={pixelSize === n} onClick={() => setPixelSize(n)} label={`Pixel scale ${n}x`}>{n}x</Opt>)}
+        </LabRow>
+        <LabRow label="MOTION">
+          <Opt active={!reduceMotion} onClick={() => setReduceMotion(false)} label="Full motion">FULL</Opt>
+          <Opt active={reduceMotion} onClick={() => setReduceMotion(true)} label="Reduced motion">REDUCED</Opt>
+        </LabRow>
+        <LabRow label="QUALITY">
+          {['auto', 'high', 'low'].map((q) => <Opt key={q} active={quality === q} onClick={() => setQuality(q)} label={`Render quality ${q}`}>{q.toUpperCase()}</Opt>)}
+        </LabRow>
+        <div className="hud-lab-toggles">
+          <Toggle label="AUDIO" checked={!muted} onChange={() => setMuted(!muted)} icon={Volume2} value={muted ? 'MUTED' : 'ON'} />
+        </div>
+        <p className="hud-eyebrow" style={{ marginTop: 4 }}>PIXEL SCALE IS CALIBRATED AT 62° AND COARSENS AS THE FIELD OF VIEW WIDENS</p>
+      </div>
+    </div>
+  )
+}
+
 export default function HUD() {
   const mission = useGameStore((s) => s.currentMission)
   const cityHealth = useGameStore((s) => s.cityHealth)
@@ -299,6 +340,7 @@ export default function HUD() {
   const [, setTick] = useState(0)
   const [bossFlash, setBossFlash] = useState(0)
   const [damagePopup, setDamagePopup] = useState(null)
+  const [pauseTab, setPauseTab] = useState('reticle')
 
   useEffect(() => {
     const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight })
@@ -581,7 +623,14 @@ export default function HUD() {
               <button type="button" onClick={togglePause} className="hud-icon-btn" aria-label="Resume game"><X className="w-4 h-4" aria-hidden="true" /></button>
             </header>
 
-            <div className="hud-lab">
+            <div className="hud-pause-tabs" role="tablist" aria-label="Pause menu sections">
+              <button type="button" role="tab" aria-selected={pauseTab === 'reticle'} className={`hud-opt ${pauseTab === 'reticle' ? 'active' : ''}`} onClick={() => setPauseTab('reticle')}>RETICLE</button>
+              <button type="button" role="tab" aria-selected={pauseTab === 'settings'} className={`hud-opt ${pauseTab === 'settings' ? 'active' : ''}`} onClick={() => setPauseTab('settings')}>SETTINGS</button>
+            </div>
+
+            {pauseTab === 'settings' && <PauseSettings />}
+
+            <div className="hud-lab" style={pauseTab === 'reticle' ? undefined : { display: 'none' }}>
               <div className="hud-lab-preview">
                 <p className="hud-eyebrow"><Crosshair className="w-3.5 h-3.5" aria-hidden="true" /> RETICLE LAB</p>
                 <ReticlePreview />

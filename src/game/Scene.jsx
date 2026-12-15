@@ -88,6 +88,7 @@ export default function Scene() {
   const runId = useGameStore((s) => s.runId)
   const pixelArt = useGameStore((s) => s.pixelArt)
   const pixelSize = useGameStore((s) => s.pixelSize)
+  const fov = useGameStore((s) => s.fov)
   const reduceMotion = useGameStore((s) => s.reduceMotion)
   const renderDpr = useThree((s) => s.viewport.dpr)
   const tier = useQualityTier()
@@ -653,7 +654,8 @@ export default function Scene() {
   const storm = weather.type === 'storm'
 
   // Pixel size is defined in CSS pixels; the composer works in render pixels.
-  const pixelGranularityPx = pixelGranularity(pixelSize, renderDpr)
+  // Both follow the selected FOV so the art keeps the same pixel density.
+  const pixelGranularityPx = pixelGranularity(pixelSize, renderDpr, fov)
   const postEffects = []
   if (tier.postFx) {
     // Pixelation quantises the image afterwards, so AA/AO passes are invisible

@@ -50,7 +50,8 @@ export default function App() {
   const muted = useGameStore((s) => s.muted)
   const pixelArt = useGameStore((s) => s.pixelArt)
   const pixelSize = useGameStore((s) => s.pixelSize)
-  const renderDpr = effectiveDpr(quality, pixelArt, pixelSize)
+  const fov = useGameStore((s) => s.fov)
+  const renderDpr = effectiveDpr(quality, pixelArt, pixelSize, fov)
   const [webglAvailable] = useState(probeWebGL)
   // The landing page is a launch gate, not a game phase: the hangar and the
   // WebGL scene stay mounted behind it while assets load.

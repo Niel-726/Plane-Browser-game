@@ -1559,6 +1559,7 @@ html, body {
 .hud-pause-head h2 { display: flex; align-items: center; gap: 8px; margin: 3px 0 0; font-size: 26px; font-weight: 700; letter-spacing: 0.16em; line-height: 1; color: var(--hud-text); }
 .hud-icon-btn { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.03); color: var(--hud-muted); transition: color 160ms ease, border-color 160ms ease; }
 .hud-icon-btn:hover { color: var(--hud-amber); border-color: var(--hud-line-hot); }
+.hud-pause-tabs { display: flex; gap: 6px; margin-top: 12px; }
 .hud-lab { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; margin-top: 14px; }
 .hud-lab-preview, .hud-lab-controls { min-width: 0; }
 .hud-preview-grid {
