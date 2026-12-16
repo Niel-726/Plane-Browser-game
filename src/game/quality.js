@@ -55,8 +55,9 @@ export function isSoftwareRenderer() { return softwareRenderer }
 export function looksSoftwareRenderer(name) {
   return /swiftshader|llvmpipe|lavapipe|softpipe|swangle|microsoft basic render|software/i.test(String(name || ''))
 }
-// Even the low tier's half-res render is too much fill for a CPU rasteriser.
-const SOFTWARE_MAX_DPR = 1 / 3
+// Low tier already renders the pixel-art look at half resolution (2 CSS-px
+// blocks). Cap there rather than below: 1/3 turned the scene unreadable.
+const SOFTWARE_MAX_DPR = 0.5
 
 // Capability sniffing for `quality: 'auto'`. CPU and memory do not reveal GPU
 // performance, so automatic selection never enables the expensive high tier.

@@ -37,7 +37,7 @@ describe('automatic graphics quality', () => {
     expect(autoTierAfter(60, 4, 'high')).toBe(null) // manual choice wins
   })
 
-  it('recognises software rasterisers and drops auto to low at a third of the resolution', () => {
+  it('recognises software rasterisers and drops auto to low at half resolution', () => {
     expect(looksSoftwareRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true)
     expect(looksSoftwareRenderer('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)')).toBe(true)
     expect(looksSoftwareRenderer('ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0)')).toBe(false)
@@ -45,9 +45,9 @@ describe('automatic graphics quality', () => {
     setSoftwareRenderer(true)
     expect(detectTier()).toBe('low')
     expect(resolveTier('high')).toBe('low')
-    expect(effectiveDpr('medium', true, 2, 62)).toBeCloseTo(1 / 3)
-    expect(effectiveDpr('high', false, 2, 62)).toBeCloseTo(1 / 3)
-    expect(showroomDpr('high', true, 2)).toBeCloseTo(1 / 3)
+    expect(effectiveDpr('medium', true, 2, 62)).toBe(0.5)
+    expect(effectiveDpr('high', false, 2, 62)).toBe(0.5)
+    expect(showroomDpr('high', true, 2)).toBe(0.5)
   })
 })
 
