@@ -72,6 +72,9 @@ export function detectTier() {
 }
 
 export function resolveTier(quality) {
+  // Software rasteriser: no tier can be made GPU-free-fast enough, so always
+  // run the low preset regardless of a saved preference (kept for later).
+  if (softwareRenderer) return 'low'
   if (quality === 'low' || quality === 'medium' || quality === 'high') return quality
   return detectTier()
 }

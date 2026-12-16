@@ -44,6 +44,7 @@ describe('automatic graphics quality', () => {
     setDevice({ memory: 16, cores: 16 })
     setSoftwareRenderer(true)
     expect(detectTier()).toBe('low')
+    expect(resolveTier('high')).toBe('low')
     expect(effectiveDpr('medium', true, 2, 62)).toBeCloseTo(1 / 3)
     expect(effectiveDpr('high', false, 2, 62)).toBeCloseTo(1 / 3)
     expect(showroomDpr('high', true, 2)).toBeCloseTo(1 / 3)
