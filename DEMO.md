@@ -108,6 +108,182 @@ Rules that keep four people from stepping on each other:
 
 Shotgun Q&A split: game/balance → Designer, engine/perf/deploy → Engineer, why/what's-next → Host.
 
+## 5c. Speaking Script (12 min, 4 people)
+
+Read it once out loud, then keep only the lines that sound like you. Bracketed text is
+a stage direction, not spoken. Every block ends with a cue to the next speaker.
+
+---
+
+### HOST — 0:00–1:30 · Opener
+
+> "Good morning. This is **Dragon Defense**.
+>
+> It's a 3D arcade flight shooter that runs entirely in a browser tab. You fly a
+> vintage interceptor over a procedurally generated city and shoot down dragon raids
+> before they burn it to the ground.
+>
+> Three things make it worth your next twelve minutes.
+>
+> One — it's a real flight game, not a tech demo: fifteen missions, five aircraft,
+> nine pilot ranks, three difficulty tiers, and an endless mode.
+>
+> Two — it runs with **no backend at all**. No account, no server, no database. Your
+> progress lives in your browser.
+>
+> Three — every piece of it is built and tested by a small team on a modern web stack,
+> and we'll show you the actual game and the actual code.
+>
+> Here's the plan: Alex covers the design, Sam flies it live, Priya covers the
+> engineering, I'll close. Alex — over to you."
+
+---
+
+### DESIGNER (Alex) — 1:30–5:30 · Design and mechanics
+
+**[SLIDE: core loop]**
+
+> "Thanks. Every session starts in the hangar: you pick a front, a mission, an
+> aircraft, upgrades and a difficulty — then you sortie.
+>
+> In flight, the job is simple to state: **kill every dragon wave before city health or
+> your airframe hits zero, or the timer runs out**. Win, and you get stars, credits and
+> XP. Lose, and you get a retry button. Back in the hangar you spend what you earned.
+>
+> That loop is intentionally boring. The interesting part is what happens during a
+> sortie."
+
+**[SLIDE: campaign fronts]**
+
+> "The campaign is fifteen missions across three themed fronts. Golden Storm is a
+> coastal city in thunderstorms. Frozen Sky is an arctic settlement in blizzards.
+> Ashen Inferno is volcanic ruins in ash storms. Each front ends in a boss — the
+> Ancient Serpent, the Frost Warden, and finally the Dragon King.
+>
+> On top of that: five aircraft, one starter and four you unlock; four upgrade tracks —
+> guns, armor, engine and rockets; and three difficulties that change real numbers, not
+> just damage. Ace makes dragons faster, tougher, more frequent, and drains your city
+> harder.
+>
+> Rewards are tuned so replaying can't skip the ladder. First clears pay full credits
+> and XP. Replays pay half the credits and a quarter of the XP. The nine pilot ranks
+> are a mastery meter, not a grind shortcut."
+
+**[SLIDE: mechanics — lead ring, heat, fires]**
+
+> "Now the three mechanics that make it feel like a game instead of a shooter.
+>
+> **First, free aim with predictive lead.** The reticle does not drag the plane. The
+> plane flies where you point it with keys and mouse movement, and the reticle goes
+> wherever your mouse goes — so you can be banking left and shooting right. The gold
+> ring is a lead indicator: it solves where the dragon will be by the time the bullet
+> arrives, and it locks with hysteresis, so it doesn't flicker on and off at the edge.
+>
+> **Second, gun heat.** You have a heat bar, not an ammo count. Holding the trigger
+> banks heat; letting go vents it. Short bursts out-damage one long hold. It turns the
+> trigger into a rhythm instead of a button.
+>
+> **Third, city pressure.** Dragons don't just attack you — raiders ignite rooftops.
+> Each fire ramps up over time. Two raid fires plus scaling and you're losing more
+> health per second to the city burning than to the dragons themselves. So target
+> priority matters: sometimes the correct play is to break off the dogfight and put out
+> a fire.
+>
+> That's the design. Sam will show it — Sam."
+
+---
+
+### PILOT (Sam) — 5:30–8:00 · Live demo
+
+**[DO: hangar on screen. Do not talk over the launch.]**
+
+> "I'm in the hangar. Front one, mission one, Veteran difficulty — **launch**."
+
+**[DO: click once to take control, start moving the mouse.]**
+
+> "One click and I'm flying. Mouse moves the reticle — watch, the plane isn't turning
+> with it. I can aim across my own nose."
+
+**[DO: hold LMB, sweep across a dragon.]**
+
+> "Holding fire. The gold ring is tracking the intercept… and the heat bar is climbing.
+> If I hold it, I overheat — so, short bursts."
+
+**[DO: release, let heat drop, fire again.]**
+
+> "There's one down. Now watch the city — that rooftop just caught fire, so I'm
+> switching targets."
+
+**[DO: press F for a rocket.]**
+
+> "Rocket on F. Rockets ignore dragon armor, which is where the armored variants matter."
+
+**[DO: press Q or E to evade, then C to change camera briefly.]**
+
+> "Evade on Q and E. Camera cycle on C — and that's the whole loop. Priya will take you
+> under the hood."
+
+---
+
+### ENGINEER (Priya) — 8:00–10:00 · Tech stack
+
+**[SLIDE: tech stack table]**
+
+> "Everything you just saw runs client-side in one tab.
+>
+> The shell is **React 19**. The 3D is **React Three Fiber 9** on top of **Three.js**
+> — so the scene graph is React components, and the HUD and the world live in the same
+> tree instead of two frameworks bolted together. Postprocessing handles the pixel and
+> cinematic effects. **Zustand** holds the game state machine, progression and the save.
+> **Vite 6** builds a static bundle. Tailwind 4 styles the UI, and all audio is
+> synthesized at runtime with WebAudio — there are zero audio files in the repo."
+
+**[SLIDE: architecture highlights]**
+
+> "Three engineering decisions worth calling out.
+>
+> **The state machine is small on purpose**: hangar, playing, victory, defeat. Per-frame
+> values — position, heat, cooldowns — live in mutable refs, not React state, so we
+> don't re-render the UI sixty times a second.
+>
+> **The scene resets itself instead of remounting.** We learned that one the hard way:
+> remounting the R3F graph leaked about a thousand meshes per sortie.
+>
+> **The pure logic is unit-tested.** Flight math, damage formulas, weapon heat, fire
+> drain, routing, save migration — two hundred and seventy tests, and they need no
+> browser and no WebGL, so they run in CI in seconds.
+>
+> Deployment is a static build on Vercel. No secrets, no database, nothing to
+> provision. That's the stack — back to the host."
+
+---
+
+### HOST — 10:00–12:00 · Close
+
+> "So: a complete arcade flight game, fifteen missions deep, with progression and an
+> endless mode, shipped as a static site that starts in under a second and saves
+> locally.
+>
+> What's next for us is content — more fronts, more dragon variants — because the
+> platform cost is already near zero.
+>
+> We'll take questions. Game and balance questions to Alex, engineering to Priya, and
+> I'll take everything else."
+
+---
+
+### If something breaks (say this, don't panic)
+
+- **Dev server dead:** Engineer — "Let me switch to the production build." Then run
+  `npm run preview` and continue the Pilot's block.
+- **No WebGL:** Engineer — "This machine can't get a WebGL context, so I'll show the
+  fallback screen and we'll jump to the architecture slide." Move to section 6/7.
+- **Pilot loses the mission:** Pilot — "And that's the city pressure system working
+  against me." Designer takes the recovery line, Host advances the clock.
+
+*Timing check: rehearse each block with a stopwatch. If the run exceeds 12 minutes, cut
+Designer's campaign paragraph first — never the live demo.*
+
 ## 6. Tech Stack (slide)
 
 | Layer | Technology | Version | Role |

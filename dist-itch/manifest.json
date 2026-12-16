@@ -1,0 +1,33 @@
+{
+  "name": "Dragon Defense",
+  "short_name": "DragonDefense",
+  "description": "Pilot the interceptor jet. Protect the city. Stop the dragons before they reach downtown.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#0F0F23",
+  "theme_color": "#0F0F23",
+  "orientation": "landscape-primary",
+  "icons": [
+    {
+      "src": "/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/app-icon.webp",
+      "sizes": "any",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["games", "entertainment"],
+  "screenshots": [],
+  "prefer_related_applications": false
+}
