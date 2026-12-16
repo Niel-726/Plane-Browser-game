@@ -322,6 +322,7 @@ function igniteBuilding(data, building) {
 
 function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null }) {
   const group = useRef()
+  const barRef = useRef()
   const modelMaterials = useRef([])
   const modelFlashState = useRef(false)
   const blend = useRef({ flapSpeed: 2, flapAmp: 0.45, headPitch: 0, speed: 1, bank: 0 })
@@ -642,6 +643,10 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     const climbPitch = THREE.MathUtils.clamp(climbRate * 0.0022, -0.22, 0.22)
 
     g.position.copy(data.pos)
+    // Keep the health bar readable at range instead of shrinking below a pixel.
+    if (barRef.current) {
+      barRef.current.scale.setScalar(THREE.MathUtils.clamp(state.camera.position.distanceTo(data.pos) / 90, 1, 6))
+    }
     // Same eased lift curve as the wing bones: no more body/wing desync.
     g.position.y += wingLift(strokePhase, 1) * (data.isBoss ? 0.9 : 0.48)
     const recoil = data.flash > 0 ? Math.sin(data.flash * 12) * data.flash * 0.035 : 0
@@ -908,16 +913,19 @@ function ProceduralDragonMesh({ data, strokePhase = 0, flash = 0 }) {
       ) : (
         <ProceduralDragonMesh data={data} strokePhase={data.flapPhase || 0} flash={data.flash || 0} />
       )}
-      {/* Health bar */}
+      {/* Health bar. Sized to stay legible at range; thick enough to survive
+          the low-tier half-res render. */}
       <Billboard position={[0, 2.4, 0]} follow>
-        <mesh>
-          <planeGeometry args={[3.2, 0.34, 1, 1]} />
-          <meshBasicMaterial color="#0b1220" transparent opacity={0.78} depthWrite={false} />
-        </mesh>
-        <mesh position={[-1.55 + (3.06 * Math.max(0, data.health / data.maxHealth)) / 2, 0, 0.06]}>
-          <planeGeometry args={[3.06 * Math.max(0, data.health / data.maxHealth), 0.22, 1, 1]} />
-          <meshBasicMaterial color={data.health / data.maxHealth > 0.5 ? '#37d67a' : data.health / data.maxHealth > 0.25 ? '#f59e0b' : '#ef4444'} transparent opacity={0.92} depthWrite={false} />
-        </mesh>
+        <group ref={barRef}>
+          <mesh>
+            <planeGeometry args={[3.6, 0.52, 1, 1]} />
+            <meshBasicMaterial color="#0b1220" transparent opacity={0.85} depthWrite={false} />
+          </mesh>
+          <mesh position={[-1.7 + (3.4 * Math.max(0, data.health / data.maxHealth)) / 2, 0, 0.06]}>
+            <planeGeometry args={[3.4 * Math.max(0, data.health / data.maxHealth), 0.34, 1, 1]} />
+            <meshBasicMaterial color={data.health / data.maxHealth > 0.5 ? '#37d67a' : data.health / data.maxHealth > 0.25 ? '#f59e0b' : '#ef4444'} transparent opacity={0.95} depthWrite={false} />
+          </mesh>
+        </group>
       </Billboard>
     </group>
   )

@@ -115,7 +115,7 @@ export default function App() {
     {/* Hide the system cursor only while actively flying. Pausing must restore
         it everywhere (not just over buttons), otherwise the pointer appears and
         disappears depending on which part of the pause dialog it crosses. */}
-    <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${phase === 'playing' && !paused ? 'cursor-none' : ''}`}>
+    <div className={`relative w-screen h-screen overflow-hidden bg-[#87b5e5] ${pixelArt ? 'pixel-ui' : ''} ${isSoftwareRenderer() ? 'soft-ui' : ''} ${phase === 'playing' && !paused ? 'cursor-none' : ''}`}>
       <Canvas
         shadows={maxDpr(quality) >= 1 ? 'soft' : false}
         dpr={renderDpr < 1 ? renderDpr : [1, renderDpr]}

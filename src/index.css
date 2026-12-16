@@ -216,6 +216,12 @@ canvas { display: block; }
   image-rendering: pixelated;
 }
 
+/* Software WebGL renders at half resolution; nearest-neighbour upscaling turns
+   distant dragons into blocky blobs, so smooth the upscale in that fallback. */
+.soft-ui canvas {
+  image-rendering: auto;
+}
+
 .pixel-ui,
 .pixel-ui * {
   font-family: "Pixelify Sans", var(--font-body) !important;
