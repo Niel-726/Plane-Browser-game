@@ -46,10 +46,23 @@ export const QUALITY_TIERS = {
   },
 }
 
+// GPU acceleration off => Chrome falls back to SwiftShader/Lavapipe/WARP, a
+// CPU rasteriser ~50-100x slower than a real GPU. Detected once at startup so
+// the game drops to the low tier immediately instead of stuttering for seconds.
+let softwareRenderer = false
+export function setSoftwareRenderer(v) { softwareRenderer = !!v }
+export function isSoftwareRenderer() { return softwareRenderer }
+export function looksSoftwareRenderer(name) {
+  return /swiftshader|llvmpipe|lavapipe|softpipe|swangle|microsoft basic render|software/i.test(String(name || ''))
+}
+// Even the low tier's half-res render is too much fill for a CPU rasteriser.
+const SOFTWARE_MAX_DPR = 1 / 3
+
 // Capability sniffing for `quality: 'auto'`. CPU and memory do not reveal GPU
 // performance, so automatic selection never enables the expensive high tier.
 export function detectTier() {
   if (typeof window === 'undefined') return 'medium'
+  if (softwareRenderer) return 'low'
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
   const memory = navigator.deviceMemory ?? 8
   const cores = navigator.hardwareConcurrency ?? 4
@@ -98,8 +111,8 @@ export function pixelGranularity(pixelSize = 2, dpr = 1, fov = REFERENCE_FOV) {
 // medium/high tiers keep their full DPR and pixelate in post instead.
 export function effectiveDpr(quality, pixelArt = true, pixelSize = 2, fov = REFERENCE_FOV) {
   const tier = QUALITY_TIERS[resolveTier(quality)]
-  if (pixelArt && !tier.postFx) return Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1, fov))
-  return tier.maxDpr
+  const base = pixelArt && !tier.postFx ? Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1, fov)) : tier.maxDpr
+  return softwareRenderer ? Math.min(base, SOFTWARE_MAX_DPR) : base
 }
 
 // The hangar showroom has no EffectComposer, so it cannot rely on the
@@ -108,8 +121,8 @@ export function effectiveDpr(quality, pixelArt = true, pixelSize = 2, fov = REFE
 // PIXEL SCALE setting behave identically in the hangar and in flight.
 export function showroomDpr(quality, pixelArt = false, pixelSize = 2) {
   const tier = QUALITY_TIERS[resolveTier(quality)]
-  if (!pixelArt) return Math.min(1.5, tier.maxDpr)
-  return Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1))
+  const base = pixelArt ? Math.min(tier.maxDpr, 1 / pixelGranularity(pixelSize, 1)) : Math.min(1.5, tier.maxDpr)
+  return softwareRenderer ? Math.min(base, SOFTWARE_MAX_DPR) : base
 }
 
 // Clamp a texture's anisotropy to what the active renderer actually supports.

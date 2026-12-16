@@ -8,7 +8,7 @@ import HUD from './ui/HUD.jsx'
 import EndOverlay from './ui/EndOverlay.jsx'
 import { useGameStore } from './store.js'
 import { audio } from './game/audio.js'
-import { maxDpr, effectiveDpr, applyToneMapping } from './game/quality.js'
+import { maxDpr, effectiveDpr, applyToneMapping, setSoftwareRenderer, looksSoftwareRenderer, isSoftwareRenderer } from './game/quality.js'
 import { preloadDragonAssets, subscribeDragonAssets } from './game/dragonAssets.js'
 import { setPixelArtTextures } from './game/textures.js'
 import WebGLFallback from './ui/WebGLFallback.jsx'
@@ -30,16 +30,21 @@ class AppBoundary extends Component {
 }
 
 // Quick capability probe. Release the probe context immediately so it does not
-// consume one of the browser's limited WebGL contexts.
+// consume one of the browser's limited WebGL contexts. Also identifies software
+// rasterisers (GPU acceleration off) so quality can drop before the first frame.
 function probeWebGL() {
   try {
     const canvas = document.createElement('canvas')
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
-    if (!gl) return false
+    if (!gl) return { ok: false, software: false }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
     gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return true
+    const software = looksSoftwareRenderer(name)
+    setSoftwareRenderer(software)
+    return { ok: true, software }
   } catch {
-    return false
+    return { ok: false, software: false }
   }
 }
 
@@ -51,8 +56,10 @@ export default function App() {
   const pixelArt = useGameStore((s) => s.pixelArt)
   const pixelSize = useGameStore((s) => s.pixelSize)
   const fov = useGameStore((s) => s.fov)
+  // Probe before resolving DPR so software-GL detection affects the first frame.
+  const [webglProbe] = useState(probeWebGL)
+  const webglAvailable = webglProbe.ok
   const renderDpr = effectiveDpr(quality, pixelArt, pixelSize, fov)
-  const [webglAvailable] = useState(probeWebGL)
   // The landing page is a launch gate, not a game phase: the hangar and the
   // WebGL scene stay mounted behind it while assets load.
   const [landingDone, setLandingDone] = useState(false)
@@ -112,9 +119,13 @@ export default function App() {
       <Canvas
         shadows={maxDpr(quality) >= 1 ? 'soft' : false}
         dpr={renderDpr < 1 ? renderDpr : [1, renderDpr]}
+        // The flight world is fully covered by the landing, hangar and end
+        // screens. Freezing it there skips ~1300 city draw calls per frame,
+        // which is the difference between playable and not with GPU off.
+        frameloop={phase === 'playing' ? 'always' : 'never'}
         camera={{ position: [0, 185, 390], fov: 62, near: 0.1, far: 2200 }}
         gl={{
-          antialias: true,
+          antialias: !isSoftwareRenderer(),
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.06,
           powerPreference: 'high-performance',

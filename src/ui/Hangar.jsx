@@ -8,7 +8,7 @@ import { AIRCRAFT, UPGRADES, REGIONS, DIFFICULTIES, regionOf } from '../config/a
 import { RANKS, pilotRank as rankFor, rankPerks, formatPerks } from '../config/pilotRanks.js'
 import PlanePreview from '../game/PlanePreview.jsx'
 import ReticlePreview from './ReticlePreview.jsx'
-import { showroomDpr } from '../game/quality.js'
+import { showroomDpr, isSoftwareRenderer } from '../game/quality.js'
 import { gunCoolRate } from '../game/weapons.js'
 import { airframeHp, boostRegen, cruiseKmh, engineSpeedMul, gunFireRate, gunPower, rocketCooldown, rocketDamage } from '../game/upgradeStats.js'
 import MissionMap from './MissionMap.jsx'
@@ -483,7 +483,7 @@ export default function Hangar() {
             <Canvas
               dpr={showroomDpr(store.quality, true, store.pixelSize)}
               camera={{ position: [11, 4.5, 9.5], fov: 24 }}
-              gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
+              gl={{ antialias: !isSoftwareRenderer(), alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
               onCreated={({ scene, camera, gl }) => { window.__hangar3d = { scene, camera, gl } }}
             >
               <PreviewCameraRig />

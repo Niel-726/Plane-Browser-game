@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr, REFERENCE_FOV, autoTierAfter } from '../game/quality.js'
+import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr, REFERENCE_FOV, autoTierAfter, looksSoftwareRenderer, setSoftwareRenderer } from '../game/quality.js'
 import { useGameStore } from '../store.js'
 
 function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
@@ -7,7 +7,7 @@ function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
   vi.stubGlobal('navigator', { deviceMemory: memory, hardwareConcurrency: cores })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); setSoftwareRenderer(false) })
 
 describe('automatic graphics quality', () => {
   it('uses the balanced tier on desktop hardware with unknown GPU performance', () => {
@@ -35,6 +35,18 @@ describe('automatic graphics quality', () => {
     expect(autoTierAfter(140, 4, 'auto')).toBe('low') // 35fps
     expect(autoTierAfter(80, 1, 'auto')).toBe(null) // not enough sample
     expect(autoTierAfter(60, 4, 'high')).toBe(null) // manual choice wins
+  })
+
+  it('recognises software rasterisers and drops auto to low at a third of the resolution', () => {
+    expect(looksSoftwareRenderer('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe(true)
+    expect(looksSoftwareRenderer('ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)')).toBe(true)
+    expect(looksSoftwareRenderer('ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0)')).toBe(false)
+    setDevice({ memory: 16, cores: 16 })
+    setSoftwareRenderer(true)
+    expect(detectTier()).toBe('low')
+    expect(effectiveDpr('medium', true, 2, 62)).toBeCloseTo(1 / 3)
+    expect(effectiveDpr('high', false, 2, 62)).toBeCloseTo(1 / 3)
+    expect(showroomDpr('high', true, 2)).toBeCloseTo(1 / 3)
   })
 })
 
