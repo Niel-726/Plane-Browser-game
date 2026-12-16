@@ -4,6 +4,7 @@ import { AIRCRAFT, UPGRADES, DIFFICULTIES } from './config/aircraft.js'
 import { ENDLESS_XP_CAP, rankPerks } from './config/pilotRanks.js'
 import { rocketCooldown } from './game/upgradeStats.js'
 import { gameRef } from './game/gameRef.js'
+import { missionStars } from './game/balance.js'
 
 const SAVE_KEY = 'protectCitySave_v1'
 const LEGACY_KEY = 'dragonDefenseUnlocked'
@@ -254,6 +255,9 @@ export const useGameStore = create((set, get) => {
     isEndless: false,
     cityHealth: 100, cityMaxHealth: 100,
     dragonsLeft: 0, timeLeft: 0, kills: 0, runCoins: 0,
+    // Results-screen stats for the current sortie (stars, elapsed, accuracy,
+    // clean streak). Session-only, reset on every mission start.
+    runStats: null,
     // XP earned in the current endless sortie. Session-only: never persisted,
     // so adding it requires no save migration (existing xp values stay valid).
     runXp: 0,
@@ -407,7 +411,7 @@ export const useGameStore = create((set, get) => {
         cityHealth: cityMax, cityMaxHealth: cityMax,
         dragonsLeft: mission.endless ? 0 : mission.dragonCount,
         timeLeft: mission.endless ? 0 : mission.timeLimit,
-        kills: 0, runCoins: 0, runXp: 0,
+        kills: 0, runCoins: 0, runXp: 0, runStats: null,
         runRepeat: !endless && !!get().ratings[mission.id],
         planeHealth: planeMax, planeMaxHealth: planeMax,
         throttle: 0.65, boost: 100, rocketCd: 0, rocketCdMax: rocketCooldown(get().upgrades.rocket, get().xp),
@@ -504,12 +508,21 @@ export const useGameStore = create((set, get) => {
       apply({ difficulty: DIFFICULTIES[(i + 1) % DIFFICULTIES.length] })
     },
 
-    victory: () => {
+    victory: (stats = {}) => {
       const m = get().currentMission
       if (!m || get().isEndless) return set({ phase: 'victory' })
       const cityPct = get().cityMaxHealth ? get().cityHealth / get().cityMaxHealth : 0
       const planePct = get().planeMaxHealth ? get().planeHealth / get().planeMaxHealth : 0
-      const stars = cityPct > 0.7 && planePct > 0.4 ? 3 : cityPct > 0.4 ? 2 : 1
+      // 3★ also demands beating the mission's par time; timeLimit used to be
+      // dead config that nothing read.
+      const elapsed = Number.isFinite(stats.elapsed) ? stats.elapsed : null
+      const stars = missionStars({ cityPct, planePct, elapsed, parTime: m.timeLimit })
+      const runStats = {
+        stars,
+        elapsed,
+        accuracy: Number.isFinite(stats.accuracy) ? stats.accuracy : null,
+        clean: Number.isFinite(stats.clean) ? stats.clean : null,
+      }
       const firstClear = !get().runRepeat
       const bonus = firstClear ? firstClearBonus(m.id) : REPEAT_REWARD.victory
       const xpBonus = firstClear ? 100 : 0
@@ -522,6 +535,7 @@ export const useGameStore = create((set, get) => {
         // from the post-victory ratings so it cannot be earned by jumping to M15.
         endlessUnlocked: get().endlessUnlocked || isCampaignComplete({ ratings }),
         selectedMissionId: Math.min(15, m.id + 1),
+        runStats,
       })
     },
     defeat: () => apply({ phase: 'defeat', career: { ...get().career, deaths: get().career.deaths + 1 } }),

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useGameStore, REPEAT_REWARD } from '../store.js'
 import { firstClearBonus } from '../config/missions.js'
-import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight, Radio } from 'lucide-react'
+import { Trophy, Zap, Star, RotateCcw, ArrowRight, Settings, Shield, Target, Flame, ChevronRight, Radio, Clock, Crosshair } from 'lucide-react'
 
 export default function EndOverlay() {
   const phase = useGameStore((s) => s.phase)
@@ -15,6 +15,7 @@ export default function EndOverlay() {
   const startEndless = useGameStore((s) => s.startEndless)
   const isEndless = useGameStore((s) => s.isEndless)
   const runRepeat = useGameStore((s) => s.runRepeat)
+  const runStats = useGameStore((s) => s.runStats)
   const endlessUnlocked = useGameStore((s) => s.endlessUnlocked)
   const showEndlessCta = phase === 'victory' && !isEndless && endlessUnlocked && mission?.id === 15
 
@@ -31,8 +32,12 @@ export default function EndOverlay() {
 
   if (phase !== 'victory' && phase !== 'defeat') return null
   const isWin = phase === 'victory'
-  const cityMaxHealth = mission?.cityMaxHealth || 100
-  const stars = isWin && !isEndless ? Math.max(1, Math.min(3, Math.round((cityHealth / cityMaxHealth) * 3))) : 0
+  // The store computes stars from city%, airframe% and par time; the overlay
+  // used to run its own (different) formula.
+  const stars = isWin && !isEndless ? (runStats?.stars || 0) : 0
+  const elapsed = Number.isFinite(runStats?.elapsed) ? Math.round(runStats.elapsed) : null
+  const accuracy = Number.isFinite(runStats?.accuracy) ? Math.round(runStats.accuracy * 100) : null
+  const clean = Number.isFinite(runStats?.clean) ? Math.round(runStats.clean) : null
 
   return (
     <div className={`absolute inset-0 z-20 flex items-center justify-center p-6 ${isWin ? 'bg-[var(--color-success)]/15' : 'bg-[var(--color-destructive)]/15'} backdrop-blur`}>
@@ -81,7 +86,32 @@ export default function EndOverlay() {
               {isWin && !isEndless ? '★'.repeat(stars) : '—'}
             </div>
           </div>
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Clock className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> Sortie Time
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--fg)' }}>
+              {elapsed != null ? `${elapsed}s` : '—'}
+            </div>
+            {mission?.timeLimit > 0 && (
+              <div className="text-xs" style={{ color: 'var(--fg-muted)' }}>par {mission.timeLimit}s</div>
+            )}
+          </div>
+          <div className="panel p-3">
+            <div className="text-heading text-xs mb-1" style={{ color: 'var(--fg-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Crosshair className="w-3 h-3 inline-block mr-1" aria-hidden="true" /> Accuracy
+            </div>
+            <div className="text-heading font-black text-2xl" style={{ color: 'var(--fg)' }}>
+              {accuracy != null ? `${accuracy}%` : '—'}
+            </div>
+          </div>
         </div>
+
+        {clean != null && (
+          <p className="text-xs mb-4" style={{ color: 'var(--fg-muted)' }}>
+            Longest clean run: <b style={{ color: 'var(--fg)' }}>{clean}s</b> without taking a hit
+          </p>
+        )}
 
         {isWin && !isEndless && (
           <p className="text-heading font-bold mb-4" style={{ color: 'var(--color-warning)' }}>

@@ -39,7 +39,7 @@ Other scripts:
 ```bash
 npm run build    # production bundle -> dist/
 npm run preview  # serve the production bundle locally
-npm test         # Vitest, all 274 unit tests across 31 suites
+npm test         # Vitest, all 290 unit tests across 32 suites
 ```
 
 `npm ci` is intentional: the lockfile is committed, so a fresh clone installs the
@@ -60,12 +60,14 @@ no accounts, no third-party asset downloads at runtime.
 1. `npm run dev`, open `http://localhost:5173` — the hangar shows fronts, aircraft, upgrades and pilot rank.
 2. Launch M1 on Veteran. Click once to take control; move the mouse — the reticle is free, the plane does not chase it.
 3. Hold LMB — the gold lead ring predicts the intercept, the lock tightens, and gun heat banks toward overheat.
-4. Press F for a rocket, Q/E to evade, C to cycle cameras, Esc to open the reticle lab.
-5. Victory screen shows stars, credits and XP; return to the hangar to spend them.
+4. Press F for a rocket (locks a dragon, or douses the burning rooftop under the reticle), Q/E to evade, C to cycle cameras, Esc to open the reticle lab and settings.
+5. Victory screen shows stars, par time, accuracy and your longest clean run; return to the hangar to spend the credits.
 
-**Talking points:** predictive lead + aim assist, heat-cycled bursts, dragons
-igniting rooftops that drain city health, nine pilot ranks, per-aircraft
-upgrades, three themed fronts with unique maps/weather, and an endless mode.
+**Talking points:** predictive lead + aim assist, heat-cycled bursts that cool
+with airspeed, dragons that commit to swoop runs and ignite rooftops that drain
+city health, nine pilot ranks, per-aircraft upgrades, three themed fronts with
+unique maps/weather, and an endless mode whose waves rotate one behaviour knob
+every 8 spawns.
 
 ---
 
@@ -82,7 +84,7 @@ upgrades, three themed fronts with unique maps/weather, and an endless mode.
 | Build | Vite | 6 | Dev server and production bundle (`dist/`) |
 | Styling | Tailwind CSS | 4 | Utility UI styling via `@tailwindcss/vite` |
 | Fonts / icons | `@fontsource`, lucide-react | current | Bundled fonts and UI icons |
-| Tests | Vitest | 5 | 274 pure-logic unit tests, no WebGL required |
+| Tests | Vitest | 5 | 290 pure-logic unit tests, no WebGL required |
 | QA | puppeteer-core | 25 | Optional browser diagnostics under `qa/` |
 | Assets | GLB models, WebAudio | — | Five checked-in dragon/plane models; all SFX synthesized at runtime |
 
@@ -96,12 +98,13 @@ no analytics endpoint — progress lives in `localStorage`.
 ### Core loop
 
 Hangar (select front/mission, aircraft, upgrades, difficulty) → sortie → kill all
-dragons before the city health reaches zero or the timer expires → victory screen
+dragons before the city health reaches zero → victory screen
 (stars, credits, XP, unlocks) → back to hangar. Defeat offers a retry.
 
-A mission is lost if the city is destroyed, your airframe is destroyed, or the timer
-runs out. Stars are awarded from remaining city health and airframe health, and feed
-mission ratings stored in the save.
+A mission is lost only when the city or your airframe is destroyed (there is no
+fail clock). Stars are awarded from remaining city health, airframe health and
+beating the mission's advertised par time (`timeLimit`), and feed mission ratings
+stored in the save.
 
 ### Campaign
 
@@ -208,7 +211,7 @@ F cycle difficulty, 1–4 buy upgrades, T start endless (when unlocked).
 │   │   ├── LeadIndicatorOverlay.jsx  Canvas lead rings / lock styling
 │   │   ├── EndOverlay.jsx     Victory/defeat screen
 │   │   └── WebGLFallback.jsx  No-WebGL guidance screen
-│   └── __tests__/             31 Vitest suites (pure logic, no WebGL needed)
+│   └── __tests__/             32 Vitest suites (pure logic, no WebGL needed)
 ├── models/                    Five committed GLB models (~150 MB total)
 ├── public/                    Favicons, app icon, manifest.json
 ├── design/gdd/                Game design docs (system source of truth)
@@ -298,7 +301,7 @@ root base path, so no rewrite rules are needed. No secrets or backend are requir
 
 **Deploy checklist**
 
-- [ ] `npm test` passes (274 tests) and `npm run build` succeeds locally.
+- [ ] `npm test` passes (290 tests) and `npm run build` succeeds locally.
 - [ ] `models/*.glb` are present — the build copies them to `dist/assets` and the launch button waits for them.
 - [ ] Save data is per-browser `localStorage`; no migration server or account system to configure.
 - [ ] Hard-reload once after deploy if a cached bundle is served.

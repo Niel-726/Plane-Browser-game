@@ -82,6 +82,7 @@ function checkColliders(list, grid, g, store, from = null) {
     const damage = far ? 3 : 6
     gameRef.damageAmount = damage
     gameRef.damageMsgT = 0.9
+    gameRef.cleanTime = 0
     store.setPlaneHealth(store.planeHealth - damage)
     if (store.planeHealth - damage <= 0) store.defeat()
   }

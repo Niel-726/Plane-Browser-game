@@ -33,6 +33,37 @@ export function dragonDamageMultiplier({ variant, isRocket = false, isFinalBoss 
   return 1
 }
 
+// Airframe hits: a dragon's committed breath volley must actually threaten the
+// plane, otherwise every dodge/flight verb is decorative and the city bar is
+// the only health that matters. The old 7 was survivable forever.
+export function planeHitDamage(difficulty) {
+  if (difficulty === 'Rookie') return 9
+  if (difficulty === 'Ace') return 14
+  return 12
+}
+
+// Mission stars. 3★ needs a clean city, a healthy airframe AND beating the
+// mission's advertised par time (mission.timeLimit). Time used to be dead
+// config, so a slow, passive run scored exactly like a surgical one.
+export function missionStars({ cityPct = 0, planePct = 0, elapsed = null, parTime = 0 } = {}) {
+  const base = cityPct > 0.7 && planePct > 0.4 ? 3 : cityPct > 0.4 ? 2 : 1
+  // No recorded time (legacy calls, tests): the par check cannot fail.
+  if (base === 3 && elapsed != null && parTime > 0 && elapsed > parTime) return 2
+  return base
+}
+
+// Endless used to be a pure stat treadmill (HP/speed/count). Every 8th spawn
+// instead switches one existing behaviour knob, so each wave asks a different
+// question with the same systems.
+export const ENDLESS_WAVE_SIZE = 8
+export const ENDLESS_WAVE_MODS = Object.freeze(['raid-surge', 'hunt-pack', 'firestorm'])
+
+export function endlessWaveModifier(spawned = 0, endless = true) {
+  if (!endless) return 'none'
+  const wave = Math.floor(Math.max(0, spawned) / ENDLESS_WAVE_SIZE)
+  return ENDLESS_WAVE_MODS[wave % ENDLESS_WAVE_MODS.length]
+}
+
 const MISSION_CITY_LAYOUTS = [
   'harbor-grid', 'diagonal-avenue', 'tower-district', 'twin-centers', 'canyon-corridor',
   'impact-crater', 'frozen-river', 'dense-financial', 'industrial-yard', 'ice-fortress',

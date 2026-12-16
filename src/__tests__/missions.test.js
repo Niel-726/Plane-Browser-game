@@ -59,4 +59,11 @@ describe('mission config integrity', () => {
     const seeds = MISSIONS.map((m) => regionConfig(m.id).seed)
     expect(new Set(seeds).size).toBe(MISSIONS.length)
   })
+
+  it('M14 Breach Protocol has a real core-breach failure condition', () => {
+    expect(MISSIONS[13].name).toBe('Breach Protocol')
+    expect(MISSIONS[13].coreBreach).toBe(true)
+    // No other mission fails instantly on a central flyover.
+    expect(MISSIONS.filter((m) => m.coreBreach)).toHaveLength(1)
+  })
 })

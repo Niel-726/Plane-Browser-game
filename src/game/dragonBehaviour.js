@@ -41,12 +41,25 @@ export const RAID_COOLDOWN_MAX = 16
 export const HUNT_CHANCE = 0.4
 export const HUNT_RANGE = 420
 
+// --- Committed attack run ------------------------------------------------
+// Cruising fireballs alone never make the dragon feel like it is hunting YOU.
+// A chasing dragon that stays close long enough commits to a swoop: it dives
+// at the aircraft, volleys at close range and peels away, so the player can
+// punish the pass instead of only watching a bar.
+export const SWOOP_COMMIT_TIME = 3
+export const SWOOP_RANGE = 240
+export const SWOOP_BREAK_DISTANCE = 35
+
+export function shouldCommitSwoop({ mode = 'cruise', huntTime = 0, planeDistance = Infinity } = {}) {
+  return mode === 'hunt' && huntTime >= SWOOP_COMMIT_TIME && planeDistance < SWOOP_RANGE
+}
+
 export function raidCooldownAfterRaid(roll = Math.random()) {
   return RAID_COOLDOWN_MIN + roll * (RAID_COOLDOWN_MAX - RAID_COOLDOWN_MIN)
 }
 
-export function chooseIdleMode({ isBoss = false, planeDistance = Infinity, roll = Math.random(), canHunt = true } = {}) {
-  if (canHunt && !isBoss && planeDistance < HUNT_RANGE && roll < HUNT_CHANCE) return 'hunt'
+export function chooseIdleMode({ isBoss = false, planeDistance = Infinity, roll = Math.random(), canHunt = true, huntChance = HUNT_CHANCE } = {}) {
+  if (canHunt && !isBoss && planeDistance < HUNT_RANGE && roll < huntChance) return 'hunt'
   return 'cruise'
 }
 

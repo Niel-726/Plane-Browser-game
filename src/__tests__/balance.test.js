@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   mulberry32, calcDragonHp, regionConfig, aabbHit, sphereHit,
   dragonHitRadius, dragonDamageMultiplier, killPayout,
+  planeHitDamage, missionStars, endlessWaveModifier, ENDLESS_WAVE_SIZE,
 } from '../game/balance.js'
 import { difficultyMods, bossForMission, weatherForMission, regionOf } from '../config/aircraft.js'
 import { MISSIONS } from '../config/missions.js'
@@ -136,5 +137,39 @@ describe('swarm vs finale tuning', () => {
     const ace = difficultyMods('Ace')
     expect(ace.spawnMul).toBe(0.8)
     expect(ace.cityDrain).toBe(1.4)
+  })
+})
+
+describe('airframe threat', () => {
+  it('a committed breath hit is a real cost on every difficulty', () => {
+    expect(planeHitDamage('Rookie')).toBeLessThan(planeHitDamage('Veteran'))
+    expect(planeHitDamage('Veteran')).toBe(12)
+    expect(planeHitDamage('Ace')).toBeGreaterThan(planeHitDamage('Veteran'))
+    expect(planeHitDamage('Ace')).toBeLessThan(20)
+  })
+})
+
+describe('mission stars and par time', () => {
+  it('keeps the health thresholds and adds the par check to 3-star runs', () => {
+    expect(missionStars({ cityPct: 1, planePct: 1, elapsed: 60, parTime: 60 })).toBe(3)
+    expect(missionStars({ cityPct: 1, planePct: 1, elapsed: 61, parTime: 60 })).toBe(2)
+    // Without a recorded time (legacy/test calls) the par check is skipped.
+    expect(missionStars({ cityPct: 1, planePct: 1 })).toBe(3)
+    expect(missionStars({ cityPct: 0.5, planePct: 1, elapsed: 1, parTime: 60 })).toBe(2)
+    expect(missionStars({ cityPct: 0.2, planePct: 1 })).toBe(1)
+    // The advertised timeLimit actually gates a star, so it is no longer dead.
+    expect(MISSIONS[0].timeLimit).toBe(45)
+  })
+})
+
+describe('endless wave variety', () => {
+  it('switches a behaviour knob every wave of 8 spawns', () => {
+    expect(endlessWaveModifier(0)).toBe('raid-surge')
+    expect(endlessWaveModifier(ENDLESS_WAVE_SIZE - 1)).toBe('raid-surge')
+    expect(endlessWaveModifier(ENDLESS_WAVE_SIZE)).toBe('hunt-pack')
+    expect(endlessWaveModifier(ENDLESS_WAVE_SIZE * 2)).toBe('firestorm')
+    expect(endlessWaveModifier(ENDLESS_WAVE_SIZE * 3)).toBe('raid-surge')
+    // Campaign missions are untouched.
+    expect(endlessWaveModifier(40, false)).toBe('none')
   })
 })

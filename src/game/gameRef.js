@@ -53,6 +53,14 @@ export const gameRef = {
   particles: [],
   spawned: 0,
   kills: 0,
+  // Run stats for the results screen. Shots are individual tracer rounds;
+  // cleanTime is seconds since the airframe last took damage.
+  shotsFired: 0,
+  shotsHit: 0,
+  cleanTime: 0,
+  bestCleanTime: 0,
+  // Current endless wave behaviour modifier (see endlessWaveModifier).
+  endlessMod: 'none',
   spawnTimer: 0,
   fireCooldown: 0,
   // Gun heat bank (see weapons.js): sustained fire overheats and locks the guns.
@@ -102,6 +110,11 @@ export function resetGameRef(spawn = null) {
   gameRef.particles = []
   gameRef.spawned = 0
   gameRef.kills = 0
+  gameRef.shotsFired = 0
+  gameRef.shotsHit = 0
+  gameRef.cleanTime = 0
+  gameRef.bestCleanTime = 0
+  gameRef.endlessMod = 'none'
   gameRef.spawnTimer = 0
   gameRef.fireCooldown = 0
   gameRef.gunHeat = 0

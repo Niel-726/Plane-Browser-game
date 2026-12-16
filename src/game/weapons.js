@@ -42,6 +42,40 @@ export function gunCoolRate(gunLevel = 0) {
   return GUN_HEAT.coolPerSecond + clampLevel(gunLevel) * GUN_HEAT.coolPerLevel
 }
 
+// Airflow cools the barrels. Throttle used to be a pure volume knob; now fast
+// flight buys longer bursts and idling overheats sooner (0.65x at the 0.25
+// throttle floor, 1.35x at full throttle).
+export function airspeedCoolFactor(throttle = 0.65) {
+  const t = Number.isFinite(Number(throttle)) ? Math.min(1, Math.max(0, Number(throttle))) : 0.65
+  return 0.65 + t * 0.7
+}
+
+// Picks the burning building under the aim ray so a rocket can trade its only
+// anti-dragon burst for saving a rooftop. The lock point is the rooftop (where
+// the flames are drawn), tested as a generous sphere, so the reticle has to be
+// on the fire rather than merely near the tower.
+export function burningBuildingOnRay(origin, dir, buildings = [], maxDist = 500) {
+  if (!origin || !dir) return null
+  let best = null
+  let bestAlong = Infinity
+  for (const b of buildings) {
+    if (!b || !b.burning || b.rubble) continue
+    const ox = b.x - origin.x
+    const oy = (b.blockH ?? b.h ?? 0) - origin.y
+    const oz = b.z - origin.z
+    const along = ox * dir.x + oy * dir.y + oz * dir.z
+    if (along <= 0 || along > maxDist || along >= bestAlong) continue
+    const px = ox - dir.x * along
+    const py = oy - dir.y * along
+    const pz = oz - dir.z * along
+    const radius = Math.max(10, Math.hypot(b.w ?? 10, b.d ?? b.w ?? 10) / 2 + 6)
+    if (px * px + py * py + pz * pz > radius * radius) continue
+    best = b
+    bestAlong = along
+  }
+  return best
+}
+
 // Add one volley's worth of heat, clamped to the bank. Returns the new value;
 // the caller compares against GUN_HEAT.capacity to trigger the lockout.
 export function addGunHeat(heat, gunLevel = 0) {

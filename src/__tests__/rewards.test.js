@@ -77,4 +77,25 @@ describe('replay reward tuning', () => {
     useGameStore.getState().earnCoins(10)
     expect(JSON.parse(localStorage.getItem(KEY)).runRepeat).toBeUndefined()
   })
+
+  it('records parity/results stats and gates the third star on par time', () => {
+    const base = {
+      phase: 'playing', isEndless: false, currentMission: MISSIONS[0], runRepeat: false,
+      ratings: {}, cityHealth: 100, cityMaxHealth: 100, planeHealth: 100, planeMaxHealth: 100,
+    }
+    useGameStore.setState(base)
+    useGameStore.getState().victory({ elapsed: MISSIONS[0].timeLimit + 30, accuracy: 0.5, clean: 12 })
+    let s = useGameStore.getState()
+    expect(s.runStats.stars).toBe(2)
+    expect(s.runStats.elapsed).toBe(MISSIONS[0].timeLimit + 30)
+    expect(s.runStats.accuracy).toBe(0.5)
+    expect(s.runStats.clean).toBe(12)
+    expect(s.ratings[1]).toBe(2)
+
+    useGameStore.setState(base)
+    useGameStore.getState().victory({ elapsed: MISSIONS[0].timeLimit - 5, accuracy: 0.8, clean: 20 })
+    s = useGameStore.getState()
+    expect(s.runStats.stars).toBe(3)
+    expect(s.ratings[1]).toBe(3)
+  })
 })

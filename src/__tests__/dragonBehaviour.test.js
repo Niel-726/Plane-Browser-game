@@ -6,9 +6,13 @@ import {
   STAGGER_BURST_CAP,
   chooseIdleMode,
   raidCooldownAfterRaid,
+  shouldCommitSwoop,
+  HUNT_CHANCE,
   HUNT_RANGE,
   RAID_COOLDOWN_MIN,
   RAID_COOLDOWN_MAX,
+  SWOOP_COMMIT_TIME,
+  SWOOP_RANGE,
 } from '../game/dragonBehaviour.js'
 import { pickRoamWaypoint } from '../game/dragonRouting.js'
 import { mapConfig, rotateAroundCity, rotateToWorld, avenueSegment, MAP_ISLAND_RADIUS, MAP_APPROACH_DISTANCE } from '../game/balance.js'
@@ -38,6 +42,19 @@ describe('dragon idle behaviour', () => {
       expect(p.y).toBeGreaterThanOrEqual(140)
       expect(p.y).toBeLessThanOrEqual(210)
     }
+  })
+
+  it('a lasting close chase commits to a swoop, a distant one does not', () => {
+    expect(shouldCommitSwoop({ mode: 'hunt', huntTime: 0, planeDistance: 100 })).toBe(false)
+    expect(shouldCommitSwoop({ mode: 'hunt', huntTime: SWOOP_COMMIT_TIME, planeDistance: 100 })).toBe(true)
+    expect(shouldCommitSwoop({ mode: 'hunt', huntTime: 10, planeDistance: SWOOP_RANGE + 1 })).toBe(false)
+    expect(shouldCommitSwoop({ mode: 'cruise', huntTime: 10, planeDistance: 50 })).toBe(false)
+  })
+
+  it('endless hunt-pack waves raise the chance of a chase', () => {
+    const roll = HUNT_CHANCE + 0.1
+    expect(chooseIdleMode({ planeDistance: 200, roll, huntChance: HUNT_CHANCE })).toBe('cruise')
+    expect(chooseIdleMode({ planeDistance: 200, roll, huntChance: 0.8 })).toBe('hunt')
   })
 })
 

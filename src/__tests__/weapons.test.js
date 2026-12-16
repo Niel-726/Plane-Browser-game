@@ -8,6 +8,8 @@ import {
   gunHeatState,
   tracerTint,
   TRACER_HEAT_STOPS,
+  airspeedCoolFactor,
+  burningBuildingOnRay,
 } from '../game/weapons.js'
 
 describe('gun heat tuning', () => {
@@ -125,5 +127,42 @@ describe('gun heat HUD state', () => {
   it('reports a percentage and honours the lock flag', () => {
     expect(gunHeatState(50).percent).toBe(50)
     expect(gunHeatState(40, true).overheated).toBe(true)
+  })
+})
+
+describe('airspeed cooling', () => {
+  it('fast flight cools faster than idling', () => {
+    expect(airspeedCoolFactor(1)).toBeGreaterThan(airspeedCoolFactor(0.25))
+    expect(airspeedCoolFactor(0.25)).toBeCloseTo(0.825, 5)
+    expect(airspeedCoolFactor(1)).toBeCloseTo(1.35, 5)
+    // Garbage input falls back to the default cruise throttle.
+    expect(airspeedCoolFactor('x')).toBeCloseTo(airspeedCoolFactor(0.65), 5)
+    expect(airspeedCoolFactor(-5)).toBeCloseTo(airspeedCoolFactor(0), 5)
+    expect(airspeedCoolFactor(9)).toBeCloseTo(airspeedCoolFactor(1), 5)
+  })
+})
+
+describe('rocket fire-dousing lock', () => {
+  const origin = { x: 0, y: 40, z: 0 }
+  // Aimed down at the rooftop of the test building.
+  const forward = { x: 0, y: -0.1644, z: -0.9864 }
+  const burning = { x: 0, z: -120, h: 20, blockH: 20, w: 16, burning: true }
+
+  it('locks the burning building under the ray', () => {
+    expect(burningBuildingOnRay(origin, forward, [{ x: 0, z: -300, h: 10 }])).toBe(null)
+    expect(burningBuildingOnRay(origin, forward, [burning])).toBe(burning)
+  })
+
+  it('ignores cold, rubble and off-axis buildings', () => {
+    expect(burningBuildingOnRay(origin, forward, [{ ...burning, burning: false }])).toBe(null)
+    expect(burningBuildingOnRay(origin, forward, [{ ...burning, rubble: true }])).toBe(null)
+    expect(burningBuildingOnRay(origin, forward, [{ ...burning, x: 80 }])).toBe(null)
+    expect(burningBuildingOnRay(origin, forward, [{ ...burning, z: 120 }])).toBe(null)
+    expect(burningBuildingOnRay(origin, forward, [{ ...burning, z: -900 }])).toBe(null)
+  })
+
+  it('prefers the nearest burning building', () => {
+    const far = { ...burning, z: -260 }
+    expect(burningBuildingOnRay(origin, forward, [far, burning])).toBe(burning)
   })
 })

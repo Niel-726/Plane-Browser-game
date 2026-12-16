@@ -161,6 +161,8 @@ export const MISSIONS = [
     desc: 'City shields are down! Ruins everywhere. A single dragon reaching the core means instant failure.',
     dragonCount: 12, dragonSpeed: 3.0, dragonHealth: 3,
     cityHealth: 60, timeLimit: 90, reward: 'God Mode Engine',
+    // Any dragon inside 60 m of the city centre ends the sortie (Scene.jsx).
+    coreBreach: true,
     mapLayout: 'breach-ruins',
     mapHint: 'Half the city is already rubble. Chokepoints define the last defensible streets.',
   },

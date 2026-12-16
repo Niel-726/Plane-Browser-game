@@ -10,7 +10,8 @@ import { raidApproachPoint, avoidCityBuildings, keepDragonClear, wallEscapeDirec
 import { applyKnockback, DRAGON_KNOCK, setKnockback } from './knockback.js'
 import ModelAssetBoundary from './ModelAssetBoundary.jsx'
 import { createFlightRig, wingLift } from './dragonFlightRig.js'
-import { resolveStagger, chooseIdleMode, raidCooldownAfterRaid } from './dragonBehaviour.js'
+import { resolveStagger, chooseIdleMode, raidCooldownAfterRaid, shouldCommitSwoop, SWOOP_BREAK_DISTANCE, HUNT_CHANCE } from './dragonBehaviour.js'
+import { dragonPathSpeed } from './dragonFlight.js'
 import { advanceFlightPhase } from './flightPhase.js'
 import { useDragonModel, getDragonGltf, DRAGON_MODEL_URLS } from './dragonAssets.js'
 import brownDragonModelUrl from '../../models/mountain_dragon.glb?url'
@@ -259,6 +260,7 @@ const MODE_TARGETS = {
   hunt: { flapSpeed: 3.05, flapAmp: 0.9, headPitch: -0.08 },
   raid: { flapSpeed: 2.25, flapAmp: 0.72, headPitch: -0.2 },
   break: { flapSpeed: 3.2, flapAmp: 0.95, headPitch: 0.08 },
+  swoop: { flapSpeed: 3.25, flapAmp: 0.92, headPitch: 0.14 },
   stagger: { flapSpeed: 1.55, flapAmp: 0.42, headPitch: 0.34 },
 }
 
@@ -267,16 +269,6 @@ const MODE_TARGETS = {
 // scales the wing phase for the GLB rig only (the procedural path is
 // unaffected), turning a ~2.4s stroke into a ~3.8s one.
 const GLB_FLAP_SCALE = 0.62
-
-// Path speed: raised from the old 14x multiplier, plus a small per-mode edge so
-// raiders and chasers visibly commit. Capped below because mode, dive and boss
-// multipliers stack.
-const DRAGON_SPEED_SCALE = 20
-// Floor = the plane at zero throttle, base airframe (40 x 1.0 x 0.55), so a
-// player cannot idle away from a slow dragon and cancel the fight.
-const DRAGON_MIN_SPEED = 22
-const DRAGON_MAX_SPEED = 90 // m/s ceiling so stacked mode/boss/dive multipliers never teleport
-const MODE_SPEED = { cruise: 1, hunt: 1.15, raid: 1.05, break: 1.25, swoop: 1.2 }
 
 const BREATH = { nightfury: '#a855f7', zipple: '#22c55e', trihead: '#fb923c', nadder: '#f97316', gronckle: '#f97316', nightmare: '#ef4444' }
 
@@ -302,6 +294,28 @@ function pickRaidExitWaypoint(data, building) {
     Math.max(data.pos.y + 35, building.h + 65),
     building.z + outward.z * distance,
   )
+}
+
+// One ignition path for both the raid arrival and the fire stream, so the
+// endless 'firestorm' spread can never be bypassed by one of the two sites.
+function igniteBuilding(data, building) {
+  const b = building
+  if (!b || b.rubble || b.burning) return
+  b.burning = true; b.burnTimer = 12; b.burnMax = 12; b.igniterId = data.id
+  // Firestorm waves spread each ignition to the nearest untouched neighbour,
+  // so saving one rooftop is no longer the whole answer.
+  if (gameRef.endlessMod !== 'firestorm') return
+  let nearest = null
+  let nearestDistSq = 70 * 70
+  for (const other of gameRef.buildings) {
+    if (other === b || other.rubble || other.burning) continue
+    const dx = other.x - b.x, dz = other.z - b.z
+    const dSq = dx * dx + dz * dz
+    if (dSq < nearestDistSq) { nearestDistSq = dSq; nearest = other }
+  }
+  if (nearest) {
+    nearest.burning = true; nearest.burnTimer = 9; nearest.burnMax = 9; nearest.igniterId = data.id
+  }
 }
 
 
@@ -401,7 +415,9 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
             if (other.mode === 'hunt') hunterCount++
           }
           const raidReady = data.isBoss || data.raidCooldown <= 0
-          if (raidReady && candidates.length && burningCount < 2 && raiderCount < 3) {
+          // Endless 'raid-surge' waves allow one extra simultaneous raider.
+          const raidLimit = gameRef.endlessMod === 'raid-surge' ? 4 : 3
+          if (raidReady && candidates.length && burningCount < 2 && raiderCount < raidLimit) {
             data.mode = 'raid'
             data.targetBuilding = candidates[Math.floor(Math.random() * candidates.length)]
             data.waypoint = raidApproachPoint(data.pos, data.targetBuilding, data.heading)
@@ -413,12 +429,15 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
               // Keep at least one dragon on city duty, so a small wave cannot
               // turn into a full pack chasing the plane.
               canHunt: hunterCount < gameRef.dragons.length - 1,
+              // 'hunt-pack' waves make the chase the default, not the exception.
+              huntChance: gameRef.endlessMod === 'hunt-pack' ? 0.8 : HUNT_CHANCE,
             })
             data.targetBuilding = null
             if (idle === 'hunt') {
               data.mode = 'hunt'
               data.modeTimer = 5 + Math.random() * 3
               data.fireTimer = 0.5
+              data.huntTime = 0
             } else {
               data.mode = 'cruise'
               data.waypoint = pickRoamWaypoint(gameRef.cityCenter)
@@ -430,16 +449,33 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     }
 
     if (data.mode === 'hunt') {
+      data.huntTime = (data.huntTime || 0) + clampedDt
       _target.copy(gameRef.planePos).addScaledVector(gameRef.forward, 45)
-      if (data.pos.distanceTo(gameRef.planePos) < 35) { data.mode = 'break'; data.modeTimer = 2.5; data.waypoint = pickRoamWaypoint(gameRef.cityCenter); data.fireTimer = 0 }
+      const planeDistance = data.pos.distanceTo(gameRef.planePos)
+      if (planeDistance < SWOOP_BREAK_DISTANCE) {
+        data.mode = 'break'; data.modeTimer = 2.5; data.waypoint = pickRoamWaypoint(gameRef.cityCenter); data.fireTimer = 0
+      } else if (shouldCommitSwoop({ mode: data.mode, huntTime: data.huntTime, planeDistance })) {
+        // Close chase for a few seconds -> commit to an attack run.
+        data.mode = 'swoop'
+        data.modeTimer = 3.2
+        data.fireTimer = 0.2
+      }
+    } else if (data.mode === 'swoop') {
+      // Committed attack run: chase the aircraft itself, volley at close range,
+      // then peel away so the pass can be dodged and punished.
+      _target.copy(gameRef.planePos)
+      if (data.pos.distanceTo(_target) < SWOOP_BREAK_DISTANCE) {
+        data.mode = 'break'
+        data.modeTimer = 3.5
+        data.waypoint = pickRoamWaypoint(gameRef.cityCenter)
+        data.fireTimer = 0
+      }
     } else if (data.mode === 'raid' && data.targetBuilding && !data.targetBuilding.rubble) {
       const b = data.targetBuilding
       // Stage beside and above the roof so the dragon never flies through the building.
       _target.copy(data.waypoint || raidApproachPoint(data.pos, b, data.heading))
       if (data.pos.distanceTo(_target) < 26) {
-        if (!b.burning) {
-          b.burning = true; b.burnTimer = 12; b.burnMax = 12; b.igniterId = data.id
-        }
+        igniteBuilding(data, b)
         // No re-ignition extension: every fire has a fixed lifespan, so a
         // dragon orbiting a rooftop can no longer create a permanent drain.
         data.mode = 'break'
@@ -449,9 +485,6 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
         // Roam window before the next city run; bosses ignore it.
         data.raidCooldown = data.isBoss ? 0 : raidCooldownAfterRaid()
       }
-    } else if (data.mode === 'swoop') {
-      _target.copy(data.waypoint)
-      if (data.pos.distanceTo(_target) < 30) { data.mode = 'cruise'; data.waypoint = pickWaypoint(); data.modeTimer = 4 }
     } else if (data.mode === 'break' || data.mode === 'stagger') {
       _target.copy(data.waypoint)
     } else {
@@ -552,10 +585,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       const diveTarget = THREE.MathUtils.lerp(1, 1.5, THREE.MathUtils.smoothstep(distSq, 45 * 45, 75 * 75))
       const speedTarget = diveTarget * (data.mode === 'stagger' ? 0.68 : 1)
       blend.current.speed = THREE.MathUtils.damp(blend.current.speed, speedTarget, 6, clampedDt)
-      const modeSpeed = MODE_SPEED[data.mode] ?? 1
-      // Floor applies before the blend so a stagger still slows the creature.
-      const pathSpeed = Math.max(DRAGON_MIN_SPEED, data.speed * DRAGON_SPEED_SCALE * modeSpeed * speedMul)
-      const mps = Math.min(DRAGON_MAX_SPEED, pathSpeed * blend.current.speed)
+      const mps = dragonPathSpeed({ speed: data.speed, mode: data.mode, speedMul, blendSpeed: blend.current.speed })
       data.pos.addScaledVector(data.heading, mps * clampedDt)
     }
 
@@ -640,8 +670,10 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
     const diff = store.difficulty
     const fireRateMul = diff === 'Ace' ? 1.6 : diff === 'Rookie' ? 0.5 : 1.0
     const distToPlayer = data.pos.distanceTo(gameRef.planePos)
-    if (data.fireTimer <= 0 && distToPlayer < 300) {
-      data.fireTimer = (data.isBoss && data.combatPhase === 3 ? 0.9 : 2.2) / fireRateMul
+    // A committed swoop keeps shooting even through the close pass; cruising
+    // dragons only open fire inside 300 m.
+    if (data.fireTimer <= 0 && (distToPlayer < 300 || data.mode === 'swoop')) {
+      data.fireTimer = (data.mode === 'swoop' ? 0.8 : data.isBoss && data.combatPhase === 3 ? 0.9 : 2.2) / fireRateMul
       const vel = _leadPosition.copy(gameRef.planePos).addScaledVector(gameRef.forward, 30)
         .sub(data.pos).normalize().multiplyScalar(55).clone()
       const bc = data.breathColor || BREATH[data.variant] || '#ff6600'
@@ -693,9 +725,7 @@ function AnimatedDragon({ data, model = null, modelRef = null, flightRig = null 
       const vel = _fireVelocity.set(b.x - mouth.x, b.h - mouth.y, b.z - mouth.z).normalize().multiplyScalar(48).clone()
       gameRef.fireballs.push({ id: gameRef.nextId++, sourceId: data.id, pos: mouth, vel, life: 4, hostile: true, color: data.breathColor || '#ff6600', big: true })
       gameRef.fireballVersion += 1
-      if (!b.burning && data.pos.distanceTo(_target) < 35) {
-        b.burning = true; b.burnTimer = 9; b.burnMax = 9; b.igniterId = data.id
-      }
+      if (data.pos.distanceTo(_target) < 35) igniteBuilding(data, b)
     }
   })
 

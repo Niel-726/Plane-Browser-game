@@ -24,6 +24,12 @@ function fmt(s) {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`
 }
 const CAM_NAMES = ['Chase', 'Close', 'Wide']
+// Endless wave behaviour modifiers (see endlessWaveModifier in balance.js).
+const ENDLESS_MOD_LABEL = {
+  'raid-surge': 'RAIDER SURGE',
+  'hunt-pack': 'HUNTER PACK',
+  firestorm: 'FIRESTORM',
+}
 
 const CROSSHAIR_STYLES = ['default', 'dot', 'cross', 'gap', 'dynamic', 'circle', 'circle-dot', 'tshape']
 const AIM_STYLES = ['circle', 'brackets', 'dot', 'cross']
@@ -550,6 +556,13 @@ export default function HUD() {
               <SegMeter value={isEndless ? 100 : (kills / mission.dragonCount) * 100} tone="amber" label="Mission progress" />
             </div>
           </div>
+          {isEndless && ENDLESS_MOD_LABEL[gameRef.endlessMod] && (
+            <div className="hud-hostile-row">
+              <span className="hud-mono" style={{ color: 'var(--hud-amber)' }}>
+                WAVE MOD · {ENDLESS_MOD_LABEL[gameRef.endlessMod]}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -572,6 +585,15 @@ export default function HUD() {
       {gameRef.outOfBounds && (
         <div className="hud-alert hud-bevel danger" role="alert">
           <TriangleAlert className="w-4 h-4" aria-hidden="true" /> RETURN TO COMBAT ZONE <span className="hud-mono">650m LIMIT</span>
+        </div>
+      )}
+      {mission.coreBreach && gameRef.dragons.some((d) => {
+        const dx = d.pos.x - gameRef.cityCenter.x
+        const dz = d.pos.z - gameRef.cityCenter.z
+        return dx * dx + dz * dz < 140 * 140
+      }) && (
+        <div className="hud-alert hud-bevel danger" role="alert">
+          <TriangleAlert className="w-4 h-4" aria-hidden="true" /> CORE BREACH IMMINENT
         </div>
       )}
 

@@ -13,8 +13,8 @@ import { useGameStore } from '../store.js'
 import { AIRCRAFT, difficultyMods, bossForMission, weatherForMission } from '../config/aircraft.js'
 import { mapIdForMission } from '../config/missions.js'
 import { rankPerks } from '../config/pilotRanks.js'
-import { calcDragonHp, mapConfig, dragonHitRadius, dragonDamageMultiplier, killPayout } from './balance.js'
-import { GUN_HEAT, LASER_SPEED, ROCKET_SPEED, addGunHeat, coolGunHeat, gunCoolRate } from './weapons.js'
+import { calcDragonHp, mapConfig, dragonHitRadius, dragonDamageMultiplier, killPayout, planeHitDamage, endlessWaveModifier } from './balance.js'
+import { GUN_HEAT, LASER_SPEED, ROCKET_SPEED, addGunHeat, coolGunHeat, gunCoolRate, airspeedCoolFactor, burningBuildingOnRay } from './weapons.js'
 import { leadIndicator } from '../systems/LeadIndicatorSystem.js'
 import { fireDrainPerSecond } from './fire.js'
 import { rocketCooldown } from './upgradeStats.js'
@@ -46,6 +46,7 @@ const _fireSeg = new THREE.Vector3()
 const _firePoint = new THREE.Vector3()
 const _zAxis = new THREE.Vector3(0, 0, 1)
 const _gunOffset = new THREE.Vector3()
+const _douseDir = new THREE.Vector3()
 
 const DEFAULT_BOSS_THEME = { name: 'Elder Serpent', body: '#6d3b2a', dark: '#3b1f16', breath: '#f97316', scale: 4.6 }
 
@@ -145,6 +146,10 @@ export default function Scene() {
     }
     if (phase !== 'playing' || paused || !mission) return
     gameRef.timeElapsed += clamped
+    // Longest clean stretch for the results screen: time since the airframe
+    // last took a hit (fireball, ram or masonry).
+    gameRef.cleanTime += clamped
+    if (gameRef.cleanTime > gameRef.bestCleanTime) gameRef.bestCleanTime = gameRef.cleanTime
     gameRef.fireCooldown -= clamped
     gameRef.rocketCd -= clamped
     gameRef.collisionCooldown -= clamped
@@ -159,7 +164,7 @@ export default function Scene() {
     // Balance pass: let every gun level change cadence (old 0.08s floor made
     // levels 4-5 purely numerical on most aircraft).
     const fireRate = Math.max(0.06, ac.fireRate - gunLvl * 0.01)
-    const gunCooling = gunCoolRate(gunLvl) * (1 + (perks.coolBonus || 0))
+    const gunCooling = gunCoolRate(gunLvl) * (1 + (perks.coolBonus || 0)) * airspeedCoolFactor(gameRef.throttle)
     const rocketCdMax = rocketCooldown(rocketLvl, store.xp)
     const rocketCd = Math.round(Math.max(0, gameRef.rocketCd) * 10) / 10
     if (store.rocketCd !== rocketCd) store.setRocketCd(rocketCd)
@@ -179,6 +184,8 @@ export default function Scene() {
     }
 
     // ---- Spawning (keep dragons inside the 650m arena and visible on approach) ----
+    // Endless waves switch one behaviour knob every 8 spawns.
+    gameRef.endlessMod = endlessWaveModifier(gameRef.spawned, !!mission.endless)
     gameRef.spawnTimer -= clamped
     const endlessScale = mission.endless ? Math.max(0.6, 1.6 - timeAcc.current / 180) : 1
     const spawnInterval = (mission.id === 15 ? 0.5 : 2.2) * mods.spawnMul * endlessScale
@@ -383,6 +390,7 @@ export default function Scene() {
         const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, vel.clone().normalize())
         gameRef.lasers.push({ id: gameRef.nextId++, pos: gunPos, prevPos: gunPos.clone(), vel, velSq: vel.lengthSq(), quat, life: 3.5, maxLife: 3.5, damage: perShotDamage, isRocket: false, heat: shotHeat })
       }
+      gameRef.shotsFired += volleyCount
       setLasers([...gameRef.lasers])
       audio.laser()
       // Bank the volley's heat; a full bank locks the guns until they vent.
@@ -397,9 +405,10 @@ export default function Scene() {
     // ---- Sky rocket: F key — always available, needs reticle near a target (no free auto-lock) ----
     if (gameRef.rocketRequested) {
       gameRef.rocketRequested = false
-      if (gameRef.rocketCd > 0) { gameRef.rocketMsg = `Reloading ${Math.ceil(gameRef.rocketCd)}s`; gameRef.rocketMsgT = 1.2 }
-      else if (!gameRef.dragons.length) { gameRef.rocketMsg = 'No targets'; gameRef.rocketMsgT = 1.2 }
-      if (gameRef.rocketCd <= 0 && gameRef.dragons.length) {
+      if (gameRef.rocketCd > 0) {
+        gameRef.rocketMsg = `Reloading ${Math.ceil(gameRef.rocketCd)}s`
+        gameRef.rocketMsgT = 1.2
+      } else {
         // Lock along the same NDC point the reticle is drawn at.
         _ray.set(gameRef.aimX || 0, gameRef.aimY || 0, 0.5).unproject(state.camera)
         _dir.copy(_ray).sub(state.camera.position).normalize()
@@ -418,19 +427,37 @@ export default function Scene() {
           bestDistSq = distSq
           best = d
         }
+        const aircraftScale = gameRef.planeGroup?.scale.x || 1
+        const nose = gameRef.planePos.clone().addScaledVector(gameRef.forward, 3 * aircraftScale)
         if (best) {
           gameRef.rocketCd = rocketCdMax
-          const aircraftScale = gameRef.planeGroup?.scale.x || 1
-          const nose = gameRef.planePos.clone().addScaledVector(gameRef.forward, 3 * aircraftScale)
           const vel = _dir.clone().multiplyScalar(ROCKET_SPEED)
           const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, _dir.clone())
           gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, velSq: vel.lengthSq(), quat, life: 6, maxLife: 6, damage: 12 * (1 + rocketLvl * 0.3) * (1 + (perks.rocketDamage || 0)), isRocket: true, targetId: best.id })
+          gameRef.shotsFired += 1
           setLasers([...gameRef.lasers])
           audio.rocket(); audio.lock()
           spawnBurst(nose, '#ff6600', 6)
         } else {
-          gameRef.rocketMsg = 'NO LOCK — aim reticle at a dragon'
-          gameRef.rocketMsgT = 1.2
+          // No dragon in the cone: spend the rocket's cooldown on saving a
+          // burning rooftop instead. The trade is the point - one or the other.
+          const fire = burningBuildingOnRay(state.camera.position, _dir, gameRef.buildings)
+          if (!fire) {
+            gameRef.rocketMsg = 'NO LOCK — aim at a dragon or burning building'
+            gameRef.rocketMsgT = 1.2
+          } else {
+            gameRef.rocketCd = rocketCdMax
+            _douseDir.set(fire.x, (fire.blockH ?? fire.h ?? 0) - 1, fire.z).sub(nose).normalize()
+            const vel = _douseDir.clone().multiplyScalar(ROCKET_SPEED)
+            const quat = new THREE.Quaternion().setFromUnitVectors(_zAxis, _douseDir.clone())
+            gameRef.lasers.push({ id: gameRef.nextId++, pos: nose, prevPos: nose.clone(), vel, velSq: vel.lengthSq(), quat, life: 6, maxLife: 6, damage: 0, isRocket: true, douse: true })
+            gameRef.shotsFired += 1
+            setLasers([...gameRef.lasers])
+            audio.rocket()
+            spawnBurst(nose, '#ff6600', 6)
+            gameRef.rocketMsg = 'ROCKET AWAY — FIRE BREAK'
+            gameRef.rocketMsgT = 1.2
+          }
         }
       }
     }
@@ -466,11 +493,20 @@ export default function Scene() {
       // A shot must stop at the first building in its path. Test the segment it
       // travelled this frame so fast rounds cannot tunnel through a facade.
       const from = laser.prevPos || laser.pos
-      const buildingT = firstBuildingHitT(from, laser.pos, gameRef.buildings, 0.4, gameRef.farGrid)
-      if (buildingT >= 0) {
+      const buildingHit = firstBuildingHit(from, laser.pos, gameRef.buildings, 0.4, gameRef.farGrid)
+      if (buildingHit) {
         deadL.add(laser.id)
-        _impact.copy(from).lerp(laser.pos, buildingT)
+        _impact.copy(from).lerp(laser.pos, buildingHit.t)
         spawnBurst(_impact, laser.isRocket ? '#ff8800' : '#ffd27a', laser.isRocket ? 14 : 5)
+        // A douse rocket puts out the rooftop it strikes instead of damaging it.
+        const hitBuilding = buildingHit.b
+        if (laser.douse && hitBuilding?.burning) {
+          hitBuilding.burning = false; hitBuilding.burnTimer = 0; hitBuilding.burnMax = 0; hitBuilding.igniterId = null
+          gameRef.shotsHit += 1
+          spawnBurst(new THREE.Vector3(hitBuilding.x, (hitBuilding.blockH ?? hitBuilding.h ?? 0) + 3, hitBuilding.z), '#dbeafe', 20)
+          gameRef.rocketMsg = 'FIRE DOUSED'
+          gameRef.rocketMsgT = 1.2
+        }
         continue
       }
       for (const dragon of gameRef.dragons) {
@@ -485,6 +521,7 @@ export default function Scene() {
         const dx = laser.pos.x - dragon.pos.x, dy = laser.pos.y - dragon.pos.y, dz = laser.pos.z - dragon.pos.z
         if (dx * dx + dy * dy + dz * dz < hitRadius * hitRadius) {
           deadL.add(laser.id)
+          gameRef.shotsHit += 1
           // Drake plating halves guns; the Dragon King resists them further.
           // Rockets ignore both armour types.
           const armorMul = dragonDamageMultiplier({
@@ -555,9 +592,11 @@ export default function Scene() {
       if (planeFirst) {
         f.life = 0
         spawnBurst(f.pos, '#ff6600', 16)
-        const hp = store.planeHealth - 7
-        gameRef.damageAmount = 7
+        const dmg = planeHitDamage(store.difficulty)
+        const hp = store.planeHealth - dmg
+        gameRef.damageAmount = dmg
         gameRef.damageMsgT = 0.9
+        gameRef.cleanTime = 0
         store.setPlaneHealth(hp)
         if (hp <= 0) { store.defeat(); return }
         continue
@@ -585,6 +624,7 @@ export default function Scene() {
           const hp = store.planeHealth - 8
           gameRef.damageAmount = 8
           gameRef.damageMsgT = 0.9
+          gameRef.cleanTime = 0
           store.setPlaneHealth(hp)
           d.health -= 3; d.flash = 1; staggerDragon(d, 1.1); dragonsChanged = true
           _dir.copy(d.pos).sub(gameRef.planePos).normalize()
@@ -632,9 +672,20 @@ export default function Scene() {
       }
     }
 
-    // Dragon reaches city centre (legacy pressure) — only if no buildings left nearby? Keep small drain
-    // (Primary city loss is now burning buildings; centre breach still applies)
-    // Skipped to avoid double-punish; dragons raid rooftops instead.
+    // M14 Breach Protocol: a dragon that reaches the core ends the sortie.
+    // The mission description promises this, so it has to actually exist.
+    if (mission.coreBreach) {
+      for (const d of gameRef.dragons) {
+        const dx = d.pos.x - gameRef.cityCenter.x
+        const dz = d.pos.z - gameRef.cityCenter.z
+        if (dx * dx + dz * dz < 60 * 60) {
+          spawnBurst(d.pos, '#e30613', 30)
+          store.setCityHealth(0)
+          store.defeat()
+          return
+        }
+      }
+    }
 
     // Copy the array so memoized dragon components see a new reference on
     // health/spawn changes; no per-frame allocation happens here.
@@ -645,7 +696,11 @@ export default function Scene() {
     if (left !== store.dragonsLeft) store.setDragonsLeft(left)
 
     if (!mission.endless && gameRef.spawned >= cap && gameRef.dragons.length === 0 && gameRef.kills >= cap) {
-      store.victory()
+      store.victory({
+        elapsed: timeAcc.current,
+        accuracy: gameRef.shotsFired ? Math.min(1, gameRef.shotsHit / gameRef.shotsFired) : null,
+        clean: gameRef.bestCleanTime,
+      })
     }
   })
 
