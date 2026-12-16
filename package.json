@@ -4,6 +4,15 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "com.capitald726.dragondefense",
+    "productName": "Dragon Defense",
+    "directories": { "output": "release-windows" },
+    "files": ["dist-desktop/**/*", "desktop/**/*", "package.json"],
+    "win": { "target": [{ "target": "portable", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "portable": { "artifactName": "Dragon-Defense-${version}-win-x64.exe" }
+  },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
@@ -11,7 +20,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:desktop": "vite build --base=./ --outDir dist-desktop",
+    "dist:win": "npm run build:desktop && electron-builder --win portable --x64"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",
@@ -32,6 +43,8 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "puppeteer-core": "^25.16.0",
     "tailwindcss": "^4.0.0",
     "vite": "^6.0.0",
