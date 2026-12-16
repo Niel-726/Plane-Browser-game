@@ -340,6 +340,43 @@ endpoint — progress lives in browser `localStorage`.
 - **Balance access:** all mission/aircraft numbers are data in `src/config/`.
 - **Engine note:** `UnityCityDestruction/` is a separate prototype, not the runtime.
 
+## 10. Game Trailer — Frame by Frame (60 s)
+
+Capture at 1080p/60 from `qa/` Puppeteer scripts or a fullscreen dev build. Every
+shot is in-engine — no external art.
+
+| Time | Shot | In-game action | Text overlay | Audio |
+| --- | --- | --- | --- | --- |
+| 0:00–0:03 | Extreme wide, slow push-in | Golden Storm city at dusk; storm clouds roll in | *"The city has one line of defense."* | Low wind, distant rumble |
+| 0:03–0:06 | Low angle, rooftops | Dragon silhouettes cross the sun; first rooftop ignites | — | Wingbeat whoosh, fire crackle |
+| 0:06–0:09 | Fast cut, fire close-up | Two rooftops burning, smoke climbing | *"They don't want the city. They want it ash."* | Fire roar rises |
+| 0:09–0:11 | Black frame, 0.3 s | — | **DRAGON DEFENSE** (stencil, slam-in) | One sharp drum hit |
+| 0:11–0:14 | Hangar, slow orbit | Aircraft carousel, rank pips, upgrade bars ticking | *"5 aircraft. 15 missions. 3 fronts."* | Percussion kicks in |
+| 0:14–0:18 | Cockpit/Zoom, mission launch | Click to take control; plane pitches off the runway toward city | *"Take the stick."* | Engine spool-up |
+| 0:18–0:22 | Over-shoulder chase | Mouse reticle sweeps sideways while plane banks opposite — free aim shown clearly | *"Free aim. Shoot where you look."* | Gun bursts synced to cut |
+| 0:22–0:26 | Reticle close-up | Dragon crosses the gold lead ring, ring tightens, lock, burst; heat bar climbs and vents | *"Lead the target. Mind the heat."* | Heat hiss, lock tone |
+| 0:26–0:29 | Side profile | Rooftop fire spikes as dragon passes low; city health bar drops | *"Every second, the city burns."* | Alarm beep |
+| 0:29–0:32 | Whip cut | Rocket on F hits an armored drake; explosion | *"When guns fail — rockets."* | Rocket launch, boom |
+| 0:32–0:35 | Corkscrew | Q/E evade through a storm of dragon attacks, boost trail | — | Wind shear, fast drums |
+| 0:35–0:39 | Front card montage (3×1 s) | Golden Storm lightning → Frozen Sky blizzard → Ashen Inferno ash | *"Three fronts."* | Music lifts |
+| 0:39–0:42 | Boss reveal, low angle | Ancient Serpent over coastal city, health bar slams in | *"Ancient Serpent."* | Deep roar |
+| 0:42–0:45 | Boss reveal 2 | Frost Warden over arctic blizzard | *"Frost Warden."* | Ice crack, roar |
+| 0:45–0:48 | Boss reveal 3, slow-mo | Ash Emperor burst through smoke, then Dragon King title card flash | *"And the Dragon King."* | Big impact, music peaks |
+| 0:48–0:51 | Rapid cuts (0.5 s each) | Kill feed: explosion, fire extinguished, city bar holding, Ace difficulty tag | *"Rookie. Veteran. Ace."* | Drum roll |
+| 0:51–0:54 | Victory screen | Three stars pop in, credits and XP count up | *"Win. Upgrade. Return."* | Music resolves |
+| 0:54–0:57 | Hangar, wide | Rank-up pips fill, new aircraft slides into the bay | *"Nine ranks. One sky."* | Rise |
+| 0:57–1:00 | End card, black | Logo centered, small line under it | **DRAGON DEFENSE** / *Play free in your browser.* | Final hit, tail wind |
+
+**Cutting rules**
+
+- Every gameplay cut lands on a drum hit or gunshot — no cut on a quiet frame.
+- Keep the lead-ring shot the longest single beat (0:22–0:26); it's the mechanic nobody
+  else has.
+- Show real HUD only — no mocked UI. The pixel/cinematic postprocessing already sells
+  the look.
+- Vertical cut (9:16): keep the 0:00–0:09 cold open, the lead-ring shot, one boss
+  reveal, and the end card.
+
 ---
 
 *Shortcut: numbers here are copied from `README.md` at the time of writing; if
