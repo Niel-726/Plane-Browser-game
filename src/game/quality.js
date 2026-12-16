@@ -63,6 +63,13 @@ export function resolveTier(quality) {
   return detectTier()
 }
 
+// Device specs say nothing about GPU speed, so 'auto' samples a few seconds of
+// real frame time. Returns the tier to drop to, or null to stay.
+export function autoTierAfter(frames, seconds, quality) {
+  if (quality !== 'auto' || seconds < 4) return null
+  return frames / seconds < 45 ? 'low' : null
+}
+
 export function useQualityTier() {
   const quality = useGameStore((s) => s.quality)
   return QUALITY_TIERS[resolveTier(quality)]

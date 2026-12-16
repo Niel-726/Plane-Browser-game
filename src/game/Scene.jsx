@@ -25,7 +25,7 @@ import { firstBuildingHit, firstBuildingHitT } from './projectileOcclusion.js'
 import { audio } from './audio.js'
 import Weather from './Weather.jsx'
 import SkyDome from './SkyDome.jsx'
-import { useQualityTier, pixelGranularity } from './quality.js'
+import { useQualityTier, pixelGranularity, autoTierAfter } from './quality.js'
 import { PixelPalette } from './PixelPalette.jsx'
 import { PixelOutline } from './PixelOutline.jsx'
 import { Clouds, Cloud } from '@react-three/drei'
@@ -99,6 +99,8 @@ export default function Scene() {
   const [bursts, setBursts] = useState([])
   const timeAcc = useRef(0)
   const lastSecond = useRef(-1)
+  // Frame-time sample for stepping 'auto' down a tier (see useFrame).
+  const perfSample = useRef({ seconds: 0, frames: 0, done: false })
   const lastFireballVersion = useRef(0)
   const cityDrainAcc = useRef(0)
   // Drop target states when the sortie ends (return to hangar/menu).
@@ -118,6 +120,7 @@ export default function Scene() {
     setLasers([]); setDragons([]); setBursts([]); setFireballs([])
     timeAcc.current = 0; lastSecond.current = -1; lastFireballVersion.current = 0
     cityDrainAcc.current = 0
+    perfSample.current = { seconds: 0, frames: 0, done: false }
     lastCity.current = useGameStore.getState().cityHealth
     lastPlane.current = useGameStore.getState().planeHealth
     // NOTE: gameRef.buildings / farBuildings are owned by <City>, which is
@@ -145,6 +148,17 @@ export default function Scene() {
       gameRef.rendererInfo = { calls: state.gl.info.render.calls, tris: state.gl.info.render.triangles, geoms: state.gl.info.memory.geometries, tex: state.gl.info.memory.textures }
     }
     if (phase !== 'playing' || paused || !mission) return
+    // Automatic quality can only guess from device specs, and an embedded copy
+    // (itch) starts with no saved setting. Measure the first seconds of a sortie
+    // and drop to the low tier once, instead of leaving a weak machine at 20fps.
+    const perf = perfSample.current
+    if (!perf.done) {
+      perf.seconds += Math.min(dt, 0.25)
+      perf.frames += 1
+      const drop = autoTierAfter(perf.frames, perf.seconds, useGameStore.getState().quality)
+      if (perf.seconds >= 4) perf.done = true
+      if (drop) { perf.done = true; useGameStore.getState().setQuality(drop) }
+    }
     gameRef.timeElapsed += clamped
     // Longest clean stretch for the results screen: time since the airframe
     // last took a hit (fireball, ram or masonry).

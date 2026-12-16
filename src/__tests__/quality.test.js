@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr, REFERENCE_FOV } from '../game/quality.js'
+import { detectTier, QUALITY_TIERS, resolveTier, pixelGranularity, effectiveDpr, showroomDpr, REFERENCE_FOV, autoTierAfter } from '../game/quality.js'
 import { useGameStore } from '../store.js'
 
 function setDevice({ coarse = false, memory = 8, cores = 8 } = {}) {
@@ -28,6 +28,13 @@ describe('automatic graphics quality', () => {
   it('preserves the manual high-quality option', () => {
     setDevice()
     expect(resolveTier('high')).toBe('high')
+  })
+
+  it('drops auto to low only when measured frame time is slow', () => {
+    expect(autoTierAfter(240, 4, 'auto')).toBe(null) // 60fps
+    expect(autoTierAfter(140, 4, 'auto')).toBe('low') // 35fps
+    expect(autoTierAfter(80, 1, 'auto')).toBe(null) // not enough sample
+    expect(autoTierAfter(60, 4, 'high')).toBe(null) // manual choice wins
   })
 })
 
