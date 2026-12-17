@@ -255,6 +255,8 @@ function PauseSettings() {
   const setFov = useGameStore((s) => s.setFov)
   const pixelSize = useGameStore((s) => s.pixelSize)
   const setPixelSize = useGameStore((s) => s.setPixelSize)
+  const aimSensitivity = useGameStore((s) => s.aimSensitivity)
+  const setAimSensitivity = useGameStore((s) => s.setAimSensitivity)
   const reduceMotion = useGameStore((s) => s.reduceMotion)
   const setReduceMotion = useGameStore((s) => s.setReduceMotion)
   const quality = useGameStore((s) => s.quality)
@@ -268,6 +270,11 @@ function PauseSettings() {
         <div className="hud-slider">
           <label><span>FIELD OF VIEW</span><span className="hud-mono">{fov}</span></label>
           <input type="range" min={50} max={90} value={fov} onChange={(e) => setFov(Number(e.target.value))} aria-label="Field of view" />
+          <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
+        </div>
+        <div className="hud-slider">
+          <label><span>AIM SENSITIVITY</span><span className="hud-mono">{aimSensitivity.toFixed(1)}×</span></label>
+          <input type="range" min={0.5} max={2} step={0.1} value={aimSensitivity} onChange={(e) => setAimSensitivity(Number(e.target.value))} aria-label="Aim sensitivity" />
           <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
         </div>
         <LabRow label="PIXEL SCALE">

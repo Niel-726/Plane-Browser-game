@@ -24,6 +24,16 @@ export function dampAimAxis(current, target, dt, cfg = AIM_SMOOTH) {
 
 // Advance both axes on the same frame step. Writes into gameRef's flat
 // aimX/aimY fields so no object is allocated inside the frame loop.
+// Maps the raw pointer NDC through the aim-sensitivity exponent. Keeps the
+// full [-1, 1] range reachable at the screen edge so low sensitivity never
+// locks out distant aim; 1 leaves the curve untouched.
+export function applyAimSensitivity(v, sens) {
+  const s = Math.max(0.5, Math.min(2, Number(sens) || 1))
+  if (s === 1) return v
+  const sign = Math.sign(v)
+  return sign * Math.pow(Math.abs(v), 1 / s)
+}
+
 export function advanceAim(out, rawX, rawY, dt, cfg = AIM_SMOOTH) {
   out.aimX = dampAimAxis(out.aimX, rawX, dt, cfg)
   out.aimY = dampAimAxis(out.aimY, rawY, dt, cfg)

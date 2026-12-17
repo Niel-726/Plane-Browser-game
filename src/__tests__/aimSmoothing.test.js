@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { AIM_SMOOTH, dampAimAxis, advanceAim } from '../game/aimSmoothing.js'
+import { AIM_SMOOTH, dampAimAxis, advanceAim, applyAimSensitivity } from '../game/aimSmoothing.js'
 
 const FRAME = 1 / 60
 
@@ -40,5 +40,17 @@ describe('aim smoothing', () => {
     expect(result).toBe(aim)
     expect(aim.aimX).toBeGreaterThan(0)
     expect(aim.aimY).toBeLessThan(0)
+  })
+
+  it('scales aim sensitivity while keeping the full range reachable', () => {
+    expect(applyAimSensitivity(0.4, 1)).toBe(0.4)
+    // Higher sensitivity pushes the same pointer closer to the edge; lower holds it nearer centre.
+    expect(applyAimSensitivity(0.4, 2)).toBeGreaterThan(0.4)
+    expect(applyAimSensitivity(0.4, 0.5)).toBeLessThan(0.4)
+    // Sign is preserved and the screen edge always reaches full deflection.
+    expect(applyAimSensitivity(-0.4, 2)).toBeCloseTo(-applyAimSensitivity(0.4, 2), 9)
+    expect(applyAimSensitivity(1, 0.5)).toBe(1)
+    expect(applyAimSensitivity(-1, 2)).toBe(-1)
+    expect(applyAimSensitivity(0.5, 99)).toBe(applyAimSensitivity(0.5, 2))
   })
 })

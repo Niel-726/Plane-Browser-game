@@ -811,6 +811,7 @@ export default function Hangar() {
                     options={AIM_STYLES.map((v) => ({ value: v, label: v.toUpperCase() }))}
                     onSelect={store.setAimAssistStyle}
                   />
+                  <SettingRange label="AIM SENSITIVITY" value={store.aimSensitivity} min={0.5} max={2} step={0.1} unit="×" onChange={store.setAimSensitivity} />
                   <div className="ht-section-label">CROSSHAIR</div>
                   <SettingChoice
                     label="STYLE"

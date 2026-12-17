@@ -301,6 +301,7 @@ export const useGameStore = create((set, get) => {
     // Aim Assist & Crosshair Customization
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
     aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
+    aimSensitivity: (() => { try { const n = Number(localStorage.getItem('ddAimSensitivity')); return Number.isFinite(n) && n >= 0.5 && n <= 2 ? n : 1 } catch { return 1 } })(),
     crosshairStyle: (() => { try { return localStorage.getItem('ddCrosshairStyle') || 'default' } catch { return 'default' } })(),
     crosshairColor: (() => {
       try {
@@ -369,6 +370,11 @@ export const useGameStore = create((set, get) => {
     // Aim Assist & Crosshair Customization
     setAimAssist: (v) => { try { localStorage.setItem('ddAimAssist', v ? '1' : '0') } catch {}; set({ aimAssist: v }) },
     setAimAssistStyle: (v) => { try { localStorage.setItem('ddAimAssistStyle', v) } catch {}; set({ aimAssistStyle: v }) },
+    setAimSensitivity: (v) => {
+      const n = Math.max(0.5, Math.min(2, Math.round((Number(v) || 1) * 100) / 100))
+      try { localStorage.setItem('ddAimSensitivity', String(n)) } catch {}
+      set({ aimSensitivity: n })
+    },
     setCrosshairStyle: (v) => { try { localStorage.setItem('ddCrosshairStyle', v) } catch {}; set({ crosshairStyle: v }) },
     // A preset keeps its exact hex (so swatches stay an exact match) and syncs
     // the HSL keys; slider changes derive the hex from HSL and persist it too.
