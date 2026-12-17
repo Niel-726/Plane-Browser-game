@@ -1,7 +1,6 @@
 import { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { applyAimSensitivity } from './aimSmoothing.js'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
@@ -158,9 +157,9 @@ export default function Plane() {
     }
     const onUp = (e) => { if (e.code in gameRef.keys) gameRef.keys[e.code] = false }
     const onMouseMove = (e) => {
-      const sens = useGameStore.getState().aimSensitivity
-      gameRef.reticleX = applyAimSensitivity((e.clientX / window.innerWidth) * 2 - 1, sens)
-      gameRef.reticleY = applyAimSensitivity(-((e.clientY / window.innerHeight) * 2 - 1), sens)
+      // Raw pointer NDC; sensitivity, deadzone and smoothing run in advanceAim.
+      gameRef.reticleX = (e.clientX / window.innerWidth) * 2 - 1
+      gameRef.reticleY = -((e.clientY / window.innerHeight) * 2 - 1)
     }
     const onMouseDown = (e) => {
       // Fix: don't require CANVAS target (overlays/HUD sit above it).

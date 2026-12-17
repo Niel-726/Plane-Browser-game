@@ -257,6 +257,10 @@ function PauseSettings() {
   const setPixelSize = useGameStore((s) => s.setPixelSize)
   const aimSensitivity = useGameStore((s) => s.aimSensitivity)
   const setAimSensitivity = useGameStore((s) => s.setAimSensitivity)
+  const aimSmoothing = useGameStore((s) => s.aimSmoothing)
+  const setAimSmoothing = useGameStore((s) => s.setAimSmoothing)
+  const aimDeadzone = useGameStore((s) => s.aimDeadzone)
+  const setAimDeadzone = useGameStore((s) => s.setAimDeadzone)
   const reduceMotion = useGameStore((s) => s.reduceMotion)
   const setReduceMotion = useGameStore((s) => s.setReduceMotion)
   const quality = useGameStore((s) => s.quality)
@@ -273,8 +277,18 @@ function PauseSettings() {
           <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
         </div>
         <div className="hud-slider">
-          <label><span>AIM SENSITIVITY</span><span className="hud-mono">{aimSensitivity.toFixed(1)}×</span></label>
-          <input type="range" min={0.5} max={2} step={0.1} value={aimSensitivity} onChange={(e) => setAimSensitivity(Number(e.target.value))} aria-label="Aim sensitivity" />
+          <label><span>AIM SENSITIVITY</span><span className="hud-mono">{aimSensitivity.toFixed(2)}×</span></label>
+          <input type="range" min={0} max={2} step={0.01} value={aimSensitivity} onChange={(e) => setAimSensitivity(Number(e.target.value))} aria-label="Aim sensitivity" />
+          <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
+        </div>
+        <div className="hud-slider">
+          <label><span>AIM SMOOTHING</span><span className="hud-mono">{aimSmoothing.toFixed(2)}</span></label>
+          <input type="range" min={0} max={0.9} step={0.01} value={aimSmoothing} onChange={(e) => setAimSmoothing(Number(e.target.value))} aria-label="Aim smoothing" />
+          <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
+        </div>
+        <div className="hud-slider">
+          <label><span>AIM DEADZONE</span><span className="hud-mono">{aimDeadzone.toFixed(2)}</span></label>
+          <input type="range" min={0} max={0.1} step={0.01} value={aimDeadzone} onChange={(e) => setAimDeadzone(Number(e.target.value))} aria-label="Aim deadzone" />
           <div className="hud-slider-gradient" style={{ background: 'linear-gradient(90deg, #62c8f2, var(--hud-amber))' }} />
         </div>
         <LabRow label="PIXEL SCALE">

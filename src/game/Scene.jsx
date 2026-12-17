@@ -140,7 +140,12 @@ export default function Scene() {
     // Track the pointer in menus and pause too. Gating the filter to gameplay
     // froze the crosshair while paused and made it glide from a stale point
     // on resume.
-    advanceAim(gameRef, gameRef.reticleX, gameRef.reticleY, clamped)
+    const aim = useGameStore.getState()
+    advanceAim(gameRef, gameRef.reticleX, gameRef.reticleY, clamped, {
+      sensitivity: aim.aimSensitivity,
+      smoothing: aim.aimSmoothing,
+      deadzone: aim.aimDeadzone,
+    })
     // Phase 0 audit: publish renderer stats for F3 overlay (throttled)
     gameRef._statsTick = (gameRef._statsTick || 0) + dt
     if (gameRef._statsTick > 0.5) {

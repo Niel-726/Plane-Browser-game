@@ -109,10 +109,10 @@ function SettingChoice({ label, options, value, onSelect }) {
 
 // Continuous values (hue / saturation / brightness) use a real range input so
 // the whole scale is visible and directly selectable.
-function SettingRange({ label, value, min, max, step = 1, unit = '', onChange }) {
+function SettingRange({ label, value, min, max, step = 1, unit = '', digits = 0, onChange }) {
   return (
     <div className="ht-setting ht-setting-range">
-      <label className="ht-setting-label"><span>{label}</span><span className="ht-mono">{value}{unit}</span></label>
+      <label className="ht-setting-label"><span>{label}</span><span className="ht-mono">{digits > 0 ? Number(value).toFixed(digits) : value}{unit}</span></label>
       <input
         type="range"
         min={min}
@@ -811,7 +811,9 @@ export default function Hangar() {
                     options={AIM_STYLES.map((v) => ({ value: v, label: v.toUpperCase() }))}
                     onSelect={store.setAimAssistStyle}
                   />
-                  <SettingRange label="AIM SENSITIVITY" value={store.aimSensitivity} min={0.5} max={2} step={0.1} unit="×" onChange={store.setAimSensitivity} />
+                  <SettingRange label="AIM SENSITIVITY" value={store.aimSensitivity} min={0} max={2} step={0.01} unit="×" digits={2} onChange={store.setAimSensitivity} />
+                  <SettingRange label="AIM SMOOTHING" value={store.aimSmoothing} min={0} max={0.9} step={0.01} digits={2} onChange={store.setAimSmoothing} />
+                  <SettingRange label="AIM DEADZONE" value={store.aimDeadzone} min={0} max={0.1} step={0.01} digits={2} onChange={store.setAimDeadzone} />
                   <div className="ht-section-label">CROSSHAIR</div>
                   <SettingChoice
                     label="STYLE"

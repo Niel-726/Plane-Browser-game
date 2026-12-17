@@ -301,7 +301,9 @@ export const useGameStore = create((set, get) => {
     // Aim Assist & Crosshair Customization
     aimAssist: (() => { try { return localStorage.getItem('ddAimAssist') !== '0' } catch { return true } })(),
     aimAssistStyle: (() => { try { return localStorage.getItem('ddAimAssistStyle') || 'circle' } catch { return 'circle' } })(),
-    aimSensitivity: (() => { try { const n = Number(localStorage.getItem('ddAimSensitivity')); return Number.isFinite(n) && n >= 0.5 && n <= 2 ? n : 1 } catch { return 1 } })(),
+    aimSensitivity: (() => { try { const n = Number(localStorage.getItem('ddAimSensitivity')); return Number.isFinite(n) && n >= 0 && n <= 2 ? Math.round(n * 100) / 100 : 1 } catch { return 1 } })(),
+    aimSmoothing: (() => { try { const n = Number(localStorage.getItem('ddAimSmoothing')); return Number.isFinite(n) && n >= 0 && n <= 0.9 ? Math.round(n * 100) / 100 : 0 } catch { return 0 } })(),
+    aimDeadzone: (() => { try { const n = Number(localStorage.getItem('ddAimDeadzone')); return Number.isFinite(n) && n >= 0 && n <= 0.1 ? Math.round(n * 100) / 100 : 0 } catch { return 0 } })(),
     crosshairStyle: (() => { try { return localStorage.getItem('ddCrosshairStyle') || 'default' } catch { return 'default' } })(),
     crosshairColor: (() => {
       try {
@@ -371,9 +373,19 @@ export const useGameStore = create((set, get) => {
     setAimAssist: (v) => { try { localStorage.setItem('ddAimAssist', v ? '1' : '0') } catch {}; set({ aimAssist: v }) },
     setAimAssistStyle: (v) => { try { localStorage.setItem('ddAimAssistStyle', v) } catch {}; set({ aimAssistStyle: v }) },
     setAimSensitivity: (v) => {
-      const n = Math.max(0.5, Math.min(2, Math.round((Number(v) || 1) * 100) / 100))
+      const n = Math.max(0, Math.min(2, Math.round((Number(v) || 0) * 100) / 100))
       try { localStorage.setItem('ddAimSensitivity', String(n)) } catch {}
       set({ aimSensitivity: n })
+    },
+    setAimSmoothing: (v) => {
+      const n = Math.max(0, Math.min(0.9, Math.round((Number(v) || 0) * 100) / 100))
+      try { localStorage.setItem('ddAimSmoothing', String(n)) } catch {}
+      set({ aimSmoothing: n })
+    },
+    setAimDeadzone: (v) => {
+      const n = Math.max(0, Math.min(0.1, Math.round((Number(v) || 0) * 100) / 100))
+      try { localStorage.setItem('ddAimDeadzone', String(n)) } catch {}
+      set({ aimDeadzone: n })
     },
     setCrosshairStyle: (v) => { try { localStorage.setItem('ddCrosshairStyle', v) } catch {}; set({ crosshairStyle: v }) },
     // A preset keeps its exact hex (so swatches stay an exact match) and syncs
