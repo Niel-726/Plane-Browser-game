@@ -141,10 +141,13 @@ export default function Scene() {
     // froze the crosshair while paused and made it glide from a stale point
     // on resume.
     const aim = useGameStore.getState()
+    // Sensitivity is applied to mouse deltas while pointer-locked; only the
+    // unlocked absolute fallback needs the gain here.
+    const locked = typeof document !== 'undefined' && !!document.pointerLockElement
     advanceAim(gameRef, gameRef.reticleX, gameRef.reticleY, clamped, {
-      sensitivity: aim.aimSensitivity,
+      sensitivity: locked ? 1 : aim.aimSensitivity,
       smoothing: aim.aimSmoothing,
-      deadzone: aim.aimDeadzone,
+      deadzone: locked ? 0 : aim.aimDeadzone,
     })
     // Phase 0 audit: publish renderer stats for F3 overlay (throttled)
     gameRef._statsTick = (gameRef._statsTick || 0) + dt

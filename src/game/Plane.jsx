@@ -1,6 +1,7 @@
 import { useRef, useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { applyAimDelta } from './aimSmoothing.js'
 import { gameRef } from './gameRef.js'
 import { useGameStore } from '../store.js'
 import { AIRCRAFT } from '../config/aircraft.js'
@@ -157,7 +158,21 @@ export default function Plane() {
     }
     const onUp = (e) => { if (e.code in gameRef.keys) gameRef.keys[e.code] = false }
     const onMouseMove = (e) => {
-      // Raw pointer NDC; sensitivity, deadzone and smoothing run in advanceAim.
+      if (document.pointerLockElement) {
+        // Pointer lock: accumulate mouse deltas so the reticle keeps moving
+        // even when the physical mouse is pushed against the desk edge.
+        const { aimSensitivity: sens, aimDeadzone: dz } = useGameStore.getState()
+        const next = applyAimDelta(
+          { x: gameRef.reticleX, y: gameRef.reticleY },
+          e.movementX || 0, e.movementY || 0,
+          window.innerWidth, window.innerHeight,
+          { sensitivity: sens, deadzone: dz },
+        )
+        gameRef.reticleX = next.x
+        gameRef.reticleY = next.y
+        return
+      }
+      // Fallback before lock (or if the browser denies it): raw pointer NDC.
       gameRef.reticleX = (e.clientX / window.innerWidth) * 2 - 1
       gameRef.reticleY = -((e.clientY / window.innerHeight) * 2 - 1)
     }
@@ -165,8 +180,15 @@ export default function Plane() {
       // Fix: don't require CANVAS target (overlays/HUD sit above it).
       // Only ignore clicks on actual UI buttons.
       if (e.target?.closest?.('button')) return
-      if (useGameStore.getState().phase !== 'playing') return
+      const state = useGameStore.getState()
+      if (state.phase !== 'playing' || state.paused) return
       gameRef.mouseControl = true // Skyfang: click once to take control
+      if (document.body?.requestPointerLock && !document.pointerLockElement) {
+        try {
+          const req = document.body.requestPointerLock()
+          if (req?.catch) req.catch(() => {})
+        } catch {}
+      }
       if (e.button === 0) gameRef.firing = true // LMB = machine guns
       if (e.button === 2) gameRef.precision = true // RMB = precision aim
     }
@@ -179,6 +201,13 @@ export default function Plane() {
       gameRef.throttle = THREE.MathUtils.clamp(gameRef.throttle + (e.deltaY < 0 ? 0.08 : -0.08), 0.25, 1)
     }
     const onCtx = (e) => { if (useGameStore.getState().phase === 'playing') e.preventDefault() }
+    // Losing the lock mid-sortie (Esc, alt-tab) should stop the action rather
+    // than leave a free cursor while hostiles keep attacking.
+    const onLockChange = () => {
+      if (document.pointerLockElement) return
+      const state = useGameStore.getState()
+      if (state.phase === 'playing' && !state.paused) state.togglePause()
+    }
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
     window.addEventListener('mousemove', onMouseMove)
@@ -186,7 +215,14 @@ export default function Plane() {
     window.addEventListener('mouseup', onMouseUp)
     window.addEventListener('wheel', onWheel, { passive: true })
     window.addEventListener('contextmenu', onCtx)
+    document.addEventListener('pointerlockchange', onLockChange)
+    const unsubLock = useGameStore.subscribe((state) => {
+      if (document.pointerLockElement && (state.phase !== 'playing' || state.paused)) {
+        document.exitPointerLock?.()
+      }
+    })
     return () => {
+      unsubLock()
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       window.removeEventListener('mousemove', onMouseMove)
@@ -194,6 +230,8 @@ export default function Plane() {
       window.removeEventListener('mouseup', onMouseUp)
       window.removeEventListener('wheel', onWheel)
       window.removeEventListener('contextmenu', onCtx)
+      document.removeEventListener('pointerlockchange', onLockChange)
+      if (document.pointerLockElement) document.exitPointerLock?.()
       if (gameRef.planeGroup === group.current) gameRef.planeGroup = null
     }
   }, [])

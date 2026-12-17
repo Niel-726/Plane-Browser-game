@@ -7,6 +7,7 @@ import {
   dampAimAxis,
   advanceAim,
   applyAimSensitivity,
+  applyAimDelta,
   applyDeadzone,
 } from '../game/aimSmoothing.js'
 
@@ -135,6 +136,25 @@ describe('aim smoothing', () => {
     advanceAim(b, 0.2, 0, 0.1, cfg)
     expect(a.aimX).toBeCloseTo(b.aimX, 9)
     expect(Number.isFinite(a.aimX)).toBe(true)
+  })
+
+  it('relative pointer-lock deltas accumulate and scale by sensitivity without leaving the window', () => {
+    // Full-width sweep at sens 1.00 = full NDC deflection; low sens moves less per pixel
+    // but accumulates without any cursor edge.
+    const start = { x: 0, y: 0 }
+    const step = (cur, dx, dy, sens) => applyAimDelta(cur, dx, dy, 1000, 1000, { sensitivity: sens })
+    const slow = step(start, 25, 0, 0.25)
+    expect(slow.x).toBeCloseTo(0.0125, 9)
+    let acc = { x: 0, y: 0 }
+    for (let i = 0; i < 80; i++) acc = step(acc, 25, 0, 0.25)
+    expect(acc.x).toBeCloseTo(1, 9)
+    // Y is inverted (pointer down = aim down in NDC is negative).
+    expect(step(start, 0, 25, 1).y).toBeCloseTo(-0.05, 9)
+    // Clamped at the screen edge, bogus values are ignored.
+    expect(step({ x: 0.99, y: 0 }, 500, 0, 1).x).toBe(1)
+    expect(step(start, NaN, Infinity, 1)).toEqual({ x: 0, y: 0 })
+    // Deadzone ignores sub-threshold jitter deltas in relative mode.
+    expect(applyAimDelta({ x: 0.2, y: 0 }, 1, 1, 1000, 1000, { deadzone: 0.05 })).toEqual({ x: 0.2, y: 0 })
   })
 
   it('sanitizes config and inputs against NaN, Infinity and out-of-range values', () => {

@@ -73,6 +73,22 @@ export function dampAimAxis(current, target, dt, cfg = AIM_SMOOTH) {
   return from + delta * (1 - Math.exp(-rate * step))
 }
 
+// Relative (pointer-locked) aim step: mouse deltas are mapped 1:1 to NDC at
+// sensitivity 1.00 (full width = full deflection) and accumulated, so the
+// reticle never depends on the physical cursor hitting the window edge.
+export function applyAimDelta(current, dx, dy, width, height, cfg = AIM_DEFAULTS) {
+  const c = sanitizeAimConfig(cfg)
+  const nx = finite(dx, 0) * 2 / Math.max(1, finite(width, 1))
+  const ny = -finite(dy, 0) * 2 / Math.max(1, finite(height, 1))
+  const x0 = clamp(finite(current?.x, 0), -1, 1)
+  const y0 = clamp(finite(current?.y, 0), -1, 1)
+  if (c.deadzone > 0 && Math.hypot(nx, ny) <= c.deadzone) return { x: x0, y: y0 }
+  return {
+    x: clamp(x0 + nx * c.sensitivity, -1, 1),
+    y: clamp(y0 + ny * c.sensitivity, -1, 1),
+  }
+}
+
 // Full pipeline: sanitize/clamp raw NDC -> radial deadzone -> linear
 // sensitivity (clamped) -> optional smoothing filter. Writes into gameRef's
 // flat aimX/aimY fields so no object is allocated inside the frame loop.
